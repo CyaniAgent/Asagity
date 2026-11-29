@@ -7,6 +7,13 @@ import { FreeWindow } from "@/components/windows/FreeWindow";
 import { startMemoryMonitor } from "@/lib/memoryManager";
 import { useEffect } from "react";
 import { useTermitySessionsStore } from "@/stores/termitySessions";
+import { usePageStripStore } from "@/stores/pageStrip";
+import { AuthShell } from "@/components/auth/AuthShell";
+/* 登录/注册表单与 AuthShell 同为静态引入：auth 外壳的"切换不卸载"动画
+ * 依赖整个子树永不 Suspense 挂起——一旦挂起，楔形会被 fallback 转圈替换
+ * （表现为切换注册页时闪过 loading 圈）。这几个组件体量很小，不值得拆 chunk。 */
+import { LoginPage } from "@/components/auth/LoginPage";
+import { RegisterPage } from "@/components/auth/RegisterPage";
 
 const Termity = lazy(() =>
   import("@/components/termity/Termity").then((m) => ({ default: m.Termity }))
@@ -30,12 +37,7 @@ const PortalDebuggerContent = lazy(() =>
 const AuthForm = lazy(() =>
   import("@/components/auth/AuthForm").then((m) => ({ default: m.AuthForm }))
 );
-const RegisterPage = lazy(() =>
-  import("@/components/auth/RegisterPage").then((m) => ({ default: m.RegisterPage }))
-);
-const LoginPage = lazy(() =>
-  import("@/components/auth/LoginPage").then((m) => ({ default: m.LoginPage }))
-);
+
 const TimelineFeed = lazy(() =>
   import("@/components/post/TimelineFeed").then((m) => ({ default: m.TimelineFeed }))
 );
@@ -80,7 +82,7 @@ export function getViewConfig(viewType: string | null) {
     case "login_window":
       return { title: "登录", icon: "lock", width: 780, height: 520, disableMinimize: true };
     case "register_window":
-      return { title: "注册新账号", icon: "person_add", width: 820, height: 580, disableMinimize: true };
+      return { title: "注册新账号", icon: "person_add", width: 780, height: 520, disableMinimize: true };
     case "welcome_timeline":
       return { title: "时间线", icon: "public", width: 500, height: 600, disableMinimize: true };
     case "welcome_federation":
@@ -96,22 +98,22 @@ export function getViewConfig(viewType: string | null) {
   }
 }
 
-function renderContent(viewType: string | null, refreshKey: number, browserUrl?: string, windowId?: string, sessionId?: string) {
+export function renderContent(viewType: string | null, refreshKey: number, browserUrl?: string, windowId?: string, sessionId?: string) {
   switch (viewType) {
     case "error":
-      return <div className="p-4 text-red-500">系统错误内容</div>;
+      return <div className="p-4 text-bad">系统错误内容</div>;
     case "post":
-      return <div key={`post-${refreshKey}`} className="h-full"><div className="flex items-center justify-center h-full text-gray-400">PostDetail</div></div>;
+      return <div key={`post-${refreshKey}`} className="h-full"><div className="flex items-center justify-center h-full text-fgdim">PostDetail</div></div>;
     case "user":
-      return <div key={`user-${refreshKey}`} className="h-full"><div className="flex items-center justify-center h-full text-gray-400">UserProfile</div></div>;
+      return <div key={`user-${refreshKey}`} className="h-full"><div className="flex items-center justify-center h-full text-fgdim">UserProfile</div></div>;
     case "music":
-      return <div className="h-full"><div className="flex items-center justify-center h-full text-gray-400">MusicPlayer</div></div>;
+      return <div className="h-full"><div className="flex items-center justify-center h-full text-fgdim">MusicPlayer</div></div>;
     case "notifications":
-      return <div key={`notif-${refreshKey}`} className="h-full"><div className="flex items-center justify-center h-full text-gray-400">Notifications</div></div>;
+      return <div key={`notif-${refreshKey}`} className="h-full"><div className="flex items-center justify-center h-full text-fgdim">Notifications</div></div>;
     case "chat":
-      return <div key={`chat-${refreshKey}`} className="h-full"><div className="flex items-center justify-center h-full text-gray-400">ChatDetail</div></div>;
+      return <div key={`chat-${refreshKey}`} className="h-full"><div className="flex items-center justify-center h-full text-fgdim">ChatDetail</div></div>;
     case "admin_database":
-      return <div key={`db-${refreshKey}`} className="h-full"><div className="flex items-center justify-center h-full text-gray-400">DatabaseDetails</div></div>;
+      return <div key={`db-${refreshKey}`} className="h-full"><div className="flex items-center justify-center h-full text-fgdim">DatabaseDetails</div></div>;
     case "browser":
       return <iframe src={browserUrl} className="w-full h-full border-0" title="Browser" />;
     case "termity":
@@ -126,16 +128,25 @@ function renderContent(viewType: string | null, refreshKey: number, browserUrl?:
       return <Suspense fallback={<WindowManagerFallback />}><PlaylistWindow /></Suspense>;
     case "auth":
       return <Suspense fallback={<WindowManagerFallback />}><AuthForm /></Suspense>;
+    /* 两个视图共用同一个 AuthShell 实例：切 viewType 时外壳不会被
+     * 卸载，楔形和品牌块才能真的从一侧滑到另一侧。 */
     case "login_window":
-      return <Suspense fallback={<WindowManagerFallback />}><LoginPage /></Suspense>;
-    case "register_window":
-      return <Suspense fallback={<WindowManagerFallback />}><RegisterPage /></Suspense>;
+    case "register_window": {
+      const isRegister = viewType === "register_window";
+      return (
+        <Suspense fallback={<WindowManagerFallback />}>
+          <AuthShell side={isRegister ? "left" : "right"} windowId={windowId ?? ""}>
+            {isRegister ? <RegisterPage /> : <LoginPage />}
+          </AuthShell>
+        </Suspense>
+      );
+    }
     case "welcome_timeline":
       return <Suspense fallback={<WindowManagerFallback />}><TimelineFeed /></Suspense>;
     case "welcome_federation":
-      return <div className="flex items-center justify-center h-full text-gray-400 text-sm">联邦实例列表开发中</div>;
+      return <div className="flex items-center justify-center h-full text-fgdim text-sm">联邦实例列表开发中</div>;
     case "welcome_dashboard":
-      return <div className="flex items-center justify-center h-full text-gray-400 text-sm">数据面板开发中</div>;
+      return <div className="flex items-center justify-center h-full text-fgdim text-sm">数据面板开发中</div>;
     case "portal_debugger":
       return <Suspense fallback={<WindowManagerFallback />}><PortalDebuggerContent /></Suspense>;
     case "system_info":
@@ -145,7 +156,7 @@ function renderContent(viewType: string | null, refreshKey: number, browserUrl?:
         </Suspense>
       );
     default:
-      return <div className="p-4 text-gray-500">未知视图类型</div>;
+      return <div className="p-4 text-fgdim">未知视图类型</div>;
   }
 }
 
@@ -153,11 +164,17 @@ export function WindowManager() {
   const windows = useFreeWindowStore((s) => s.windows);
   const close = useFreeWindowStore((s) => s.close);
   const focus = useFreeWindowStore((s) => s.focus);
+  const setMinimized = useFreeWindowStore((s) => s.setMinimized);
   const triggerRefresh = useFreeWindowStore((s) => s.triggerRefresh);
   const isLoggedIn = useUserStore((s) => s.isLoggedIn);
   const isWelcomePage = !isLoggedIn;
+  const focusedId = useFreeWindowStore((s) => s.focusedId);
   // Termity 当前激活的 Session（标题栏选择器与终端内容共用）
   const activeSessionId = useTermitySessionsStore((s) => s.activeId);
+  // 最近使用顺序：活跃窗口置顶，其余按 lastFocusedAt 稳定层叠
+  const orderedIds = [...windows]
+    .sort((a, b) => a.lastFocusedAt - b.lastFocusedAt)
+    .map((w) => w.id);
 
   // Start memory monitor once
   useEffect(() => {
@@ -179,6 +196,7 @@ export function WindowManager() {
             title={config.title}
             icon={config.icon}
             type={win.viewType}
+            windowId={win.id}
             initialWidth={config.width}
             initialHeight={config.height}
             minWidth={(config as { minWidth?: number }).minWidth}
@@ -186,13 +204,30 @@ export function WindowManager() {
             disableMaximize={config.disableMaximize}
             disableMinimize={config.disableMinimize || isWelcomePage}
             disableTransfer={config.disableTransfer || isWelcomePage}
+            hideHeader={win.viewType === "login_window" || win.viewType === "register_window"}
             onClose={() => close(win.id)}
             onFocus={() => focus(win.id)}
+            onMinimize={(v) => setMinimized(win.id, v)}
+            onSwitchMode={() => {
+              usePageStripStore.getState().openTab({
+                appId: win.viewType,
+                icon: config.icon ?? "tab_move",
+                title: config.title,
+                view: {
+                  kind: "window",
+                  refId: win.viewType,
+                  browserUrl: win.browserUrl,
+                },
+              });
+              close(win.id);
+            }}
+            isActive={focusedId === win.id}
+            stackOrder={orderedIds.indexOf(win.id)}
             onRefresh={() => triggerRefresh(win.id)}
             renderTitle={
               win.viewType === "termity"
                 ? () => (
-                    <Suspense fallback={<span className="text-[13px] text-gray-800 dark:text-white">Session</span>}>
+                    <Suspense fallback={<span className="text-[14px] text-fg">Session</span>}>
                       <TermitySessionSelector />
                     </Suspense>
                   )

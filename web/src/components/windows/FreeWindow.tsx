@@ -5,11 +5,24 @@
  * - re-resizable（缩放，纯函数组件，React 19 兼容）
  * - Pointer Events 自研拖拽（~50 行，完全可控）
  */
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, createContext, useContext } from "react";
 import { Resizable } from "re-resizable";
 import { createPortal } from "react-dom";
 import { WindowHeader } from "@/components/layout/WindowHeader";
+import { useFreeWindowStore } from "@/stores/freeWindow";
 import type { ViewType } from "@/types/windows";
+
+/** Window actions exposed to content that renders its own controls. */
+export interface FreeWindowActions {
+  close: () => void;
+  toggleMaximize: () => void;
+}
+
+const FreeWindowActionsContext = createContext<FreeWindowActions | null>(null);
+
+export function useFreeWindowActions(): FreeWindowActions | null {
+  return useContext(FreeWindowActionsContext);
+}
 
 /* ── re-resizable handle 样式（位置 + hover 效果） ─────────── */
 const HANDLE_STYLE_BASE: React.CSSProperties = {
@@ -33,6 +46,8 @@ interface FreeWindowProps {
   title?: string;
   icon?: string;
   type?: ViewType;
+  /** 所属窗口 id：auth 分离退场时用于匹配 closingWindow，让外壳同步渐隐 */
+  windowId?: string;
   initialWidth?: number;
   initialHeight?: number;
   minWidth?: number;
@@ -41,8 +56,16 @@ interface FreeWindowProps {
   disableTransfer?: boolean;
   disableMaximize?: boolean;
   disableMinimize?: boolean;
+  /** Hide the built-in title bar; content renders its own window controls. */
+  hideHeader?: boolean;
   onClose?: () => void;
   onFocus?: () => void;
+  /** 本地最小化按钮回写 store，保证任务栏状态一致 */
+  onMinimize?: (v: boolean) => void;
+  /** 是否为当前活跃窗口（由 store.focusedId 决定） */
+  isActive?: boolean;
+  /** 最近使用顺序序号，用于非活跃窗口的稳定层叠 */
+  stackOrder?: number;
   onRefresh?: () => void;
   onSwitchMode?: () => void;
   /** 自定义标题渲染（用于 Termity 的 Session 选择器等） */
@@ -55,6 +78,7 @@ export function FreeWindow({
   title,
   icon,
   type,
+  windowId,
   initialWidth = 450,
   initialHeight = 600,
   minWidth = 300,
@@ -63,8 +87,12 @@ export function FreeWindow({
   disableTransfer = false,
   disableMaximize = false,
   disableMinimize = false,
+  hideHeader = false,
   onClose,
   onFocus,
+  onMinimize,
+  isActive = false,
+  stackOrder = 0,
   onRefresh,
   onSwitchMode,
   renderTitle,
@@ -125,6 +153,11 @@ export function FreeWindow({
     };
   }, []);
 
+  /* ── store 最小化状态同步（任务栏调用 setMinimized 时生效） ── */
+  useEffect(() => {
+    setIsMinimized(!isOpen);
+  }, [isOpen]);
+
   /* ── 打开/关闭动画控制 ─────────────────────────────────────── */
   useEffect(() => {
     if (isOpen) {
@@ -138,16 +171,34 @@ export function FreeWindow({
       cancelAnimationFrame(rafRef.current);
       setVisible(false);
       setIsClosing(false);
-      setIsMinimized(false);
       setIsMaximized(false);
       setRestoreAnim(false);
     }
   }, [isOpen]);
 
+  /* auth 分离退场进行中：内容（表单/楔形）在 AuthShell 内飞出，但窗口
+   * 外壳（圆角框/边框/阴影）不属于它——不渐隐的话内容飞完后窗口框会
+   * 突然消失，观感就是"硬关闭"。外壳用同一条曲线同步渐隐兜底。
+   * 必须放在 if (!mounted) return null 之前：条件 return 之后不能调用
+   * hook，否则首次渲染跳过、二次渲染执行，hook 数量不一致会崩掉整树。 */
+  const authClosing = useFreeWindowStore((s) => s.closingWindow);
+  const shellExiting =
+    authClosing !== null &&
+    authClosing === windowId &&
+    (type === "login_window" || type === "register_window");
+  const shellExitingStyle: React.CSSProperties | undefined = shellExiting
+    ? {
+        opacity: 0,
+        transition: "opacity var(--auth-exit-dur) var(--auth-exit-ease)",
+      }
+    : undefined;
+
   if (!mounted) return null;
 
   /* ── 拖拽：Pointer Events ────────────────────────────────── */
   const handlePointerDown = (e: React.PointerEvent) => {
+    // 任何区域按下都激活窗口（含正文与已最大化窗口），不只是拖拽柄
+    onFocus?.();
     if (isMaximized) return;
     const handle = (e.target as HTMLElement).closest(".window-drag-handle");
     if (!handle) return;
@@ -177,7 +228,6 @@ export function FreeWindow({
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
-    onFocus?.();
   };
 
   /* ── 最大化 / 最小化 / 关闭 ──────────────────────────────── */
@@ -191,6 +241,7 @@ export function FreeWindow({
 
   const handleToggleMinimize = () => {
     if (isMinimized) {
+      onMinimize?.(false);
       setIsMinimized(false);
       setRestoreAnim(false);
       requestAnimationFrame(() => {
@@ -200,6 +251,7 @@ export function FreeWindow({
         });
       });
     } else {
+      onMinimize?.(true);
       setIsClosing(true);
       addTimer(() => {
         setIsMinimized(true);
@@ -209,7 +261,14 @@ export function FreeWindow({
     setIsMaximized(false);
   };
 
+
   const handleClose = () => {
+    // 登录 / 注册窗口的关闭走内容分离退场（store.close 内驱动表单与
+    // 楔形向外飞出），不叠加窗口级收拢动画，两种运动会互相打架。
+    if (type === "login_window" || type === "register_window") {
+      onClose?.();
+      return;
+    }
     setIsClosing(true);
     addTimer(() => {
       setIsClosing(false);
@@ -219,13 +278,14 @@ export function FreeWindow({
 
   /* ── 动画样式 ─────────────────────────────────────────────── */
   const getTransition = () => {
+    const ease = "var(--ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1))";
     if (isClosing) {
-      if (isMinimized) return "opacity 180ms cubic-bezier(0.4,0,1,1)";
-      return "opacity 220ms cubic-bezier(0.4,0,1,1), transform 220ms cubic-bezier(0.4,0,1,1)";
+      if (isMinimized) return `opacity 180ms ${ease}`;
+      return `opacity 220ms ${ease}, transform 220ms ${ease}`;
     }
-    if (restoreAnim) return "opacity 280ms cubic-bezier(0,0,0.2,1), transform 280ms cubic-bezier(0,0,0.2,1)";
-    if (isMaximized) return "opacity 120ms ease-out";
-    return "opacity 260ms cubic-bezier(0,0,0.2,1), transform 260ms cubic-bezier(0.16,1,0.3,1)";
+    if (restoreAnim) return `opacity 280ms ${ease}, transform 280ms ${ease}`;
+    if (isMaximized) return `opacity 120ms ${ease}`;
+    return `opacity 260ms ${ease}, transform 260ms ${ease}`;
   };
 
   const getTransformStyle = () => {
@@ -243,14 +303,16 @@ export function FreeWindow({
   };
 
   /* ── 计算实际窗口尺寸/位置 ────────────────────────────────── */
-  const w = isMaximized ? window.innerWidth - 32 : size.width;
-  const h = isMaximized ? window.innerHeight - 32 : size.height;
-  const x = isMaximized ? 16 : position.x;
-  const y = isMaximized ? 16 : position.y;
+  const w = isMaximized ? window.innerWidth : size.width;
+  const h = isMaximized ? window.innerHeight : size.height;
+  const x = isMaximized ? 0 : position.x;
+  const y = isMaximized ? 0 : position.y;
+  const zIndex = 9990 + (isActive ? 100 : Math.max(0, Math.min(stackOrder, 50)));
 
   return createPortal(
     <div
       onPointerDown={handlePointerDown}
+      onFocus={() => onFocus?.()}
       style={{
         position: "fixed",
         left: x,
@@ -258,13 +320,12 @@ export function FreeWindow({
         width: isMaximized ? w : undefined,
         height: isMaximized ? h : undefined,
         display: isMinimized ? "none" : undefined,
-        zIndex: 9990,
+        zIndex,
         opacity: getOpacity(),
         transform: getTransformStyle(),
         transition: getTransition(),
         willChange: "transform, opacity",
       }}
-      className="z-[9990]"
     >
       <Resizable
         size={isMaximized ? { width: w, height: h } : { width: size.width, height: size.height }}
@@ -319,32 +380,38 @@ export function FreeWindow({
         }}
       >
         <div
-          className="flex flex-col h-full rounded-2xl border shadow-[0_10px_40px_rgba(0,0,0,0.15)] overflow-hidden bg-white/90 dark:bg-gray-900/90 backdrop-blur-3xl border-gray-200/50 dark:border-gray-800/80"
+          className={`free-window-shell flex flex-col h-full overflow-hidden ${
+            isMaximized
+              ? "rounded-none border-0 shadow-none bg-sheet"
+              : "rounded-2xl border border-line shadow-2xl bg-sheet/90 backdrop-blur-glassheavy"
+          }`}
+          style={shellExitingStyle}
         >
           {/* 拖拽手柄 / 标题栏 */}
-          <div className={`shrink-0 w-full ${isMaximized ? "cursor-default" : "cursor-grab active:cursor-grabbing"}`}>
-            <div className="window-drag-handle">
-              <WindowHeader
-                mode="free"
-                type={type}
-                customTitle={title}
-                customIcon={icon}
-                isMaximized={isMaximized}
-                isMinimized={isMinimized}
-                scrolled={contentScrolled}
-                disableTransfer={disableTransfer}
-                disableMaximize={disableMaximize}
-                disableMinimize={disableMinimize}
-                onClose={handleClose}
-                onToggleMaximize={handleToggleMaximize}
-                onToggleMinimize={handleToggleMinimize}
-                onRefresh={onRefresh}
-                onSwitchMode={onSwitchMode}
-                renderTitle={renderTitle}
-              />
+          {!hideHeader && (
+            <div className={`shrink-0 w-full ${isMaximized ? "cursor-default" : "cursor-grab active:cursor-grabbing"}`}>
+              <div className="window-drag-handle">
+                <WindowHeader
+                  mode="free"
+                  type={type}
+                  customTitle={title}
+                  customIcon={icon}
+                  isMaximized={isMaximized}
+                  isMinimized={isMinimized}
+                  scrolled={contentScrolled}
+                  disableTransfer={disableTransfer}
+                  disableMaximize={disableMaximize}
+                  disableMinimize={disableMinimize}
+                  onClose={handleClose}
+                  onToggleMaximize={handleToggleMaximize}
+                  onToggleMinimize={handleToggleMinimize}
+                  onRefresh={onRefresh}
+                  onSwitchMode={onSwitchMode}
+                  renderTitle={renderTitle}
+                />
+              </div>
             </div>
-          </div>
-
+          )}
           {/* 内容区域 */}
           <div
             className="flex-1 overflow-auto custom-scrollbar relative flex flex-col"
@@ -353,7 +420,11 @@ export function FreeWindow({
               setContentScrolled((prev) => (prev === t ? prev : t));
             }}
           >
-            {children}
+            <FreeWindowActionsContext.Provider
+              value={{ close: handleClose, toggleMaximize: handleToggleMaximize }}
+            >
+              {children}
+            </FreeWindowActionsContext.Provider>
           </div>
         </div>
       </Resizable>

@@ -7,14 +7,15 @@ import (
 	"path/filepath"
 	"time"
 
-	authmodel "github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/module/auth/model"
 	drivemodel "github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/module/drive/model"
 	instancemodel "github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/module/instance/model"
 	usermodel "github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/module/user/model"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/cache"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/config"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/mode"
-	"gorm.io/driver/sqlite"
+	// Pure-Go SQLite driver: lite mode must run without a C toolchain (and
+	// with CGO_ENABLED=0 in CI). Tests already use this driver.
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -45,9 +46,6 @@ func OpenLite(cfg config.Config) (*Clients, error) {
 		&usermodel.User{},
 		&usermodel.UserGroup{},
 		&usermodel.PubIDChange{},
-		&authmodel.Device{},
-		&authmodel.RefreshToken{},
-		&authmodel.EmailChallenge{},
 		&drivemodel.DriveFile{},
 		&drivemodel.DriveUsage{},
 	); err != nil {
@@ -70,9 +68,9 @@ func OpenLite(cfg config.Config) (*Clients, error) {
 	}
 
 	return &Clients{
-		DB:    db,
-		Redis: nil,
-		Cache: cache.NewMemoryCache(time.Minute),
-		Mode:  mode.Lite,
+		DB:     db,
+		Valkey: nil,
+		Cache:  cache.NewMemoryCache(time.Minute),
+		Mode:   mode.Lite,
 	}, nil
 }
