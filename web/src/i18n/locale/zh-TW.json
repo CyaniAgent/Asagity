@@ -843,5 +843,11 @@
     "narrow": "窄",
     "medium": "中",
     "wide": "寬"
+  },
+  "pwa": {
+    "install": "安裝桌面版",
+    "installFailed": "安裝失敗，請稍後重試",
+    "updateTitle": "Asagity",
+    "updateMessage": "發現新版本，即將重新整理…"
   }
 }

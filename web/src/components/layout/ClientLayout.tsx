@@ -2,6 +2,8 @@
 
 import { lazy, Suspense, useEffect, useState } from "react";
 import { I18nProvider } from "@/components/providers/I18nProvider";
+import { ServiceWorkerRegistration } from "@/components/providers/ServiceWorkerRegistration";
+import { SeasonThemeProvider } from "@/components/providers/SeasonThemeProvider";
 import { ThemeInit } from "@/components/providers/ThemeInit";
 import { TermityAuthModal } from "@/components/termity/TermityAuthModal";
 import { PortalDebugger } from "@/components/portal-debugger/PortalDebugger";
@@ -104,15 +106,18 @@ export function ClientLayout() {
     <>
       <ThemeInit />
       <I18nProvider>
-        <Suspense fallback={null}>
-          <SplashScreen />
-        </Suspense>
-        {authReady ? <TopRouter /> : <ChunkPulse />}
-        <WindowManager />
-        {isAuthOpen && <AuthModal />}
-        <ToastContainer />
-        <TermityAuthModal />
-        <PortalDebugger />
+        <SeasonThemeProvider>
+          <ServiceWorkerRegistration />
+          <Suspense fallback={null}>
+            <SplashScreen />
+          </Suspense>
+          {authReady ? <TopRouter /> : <ChunkPulse />}
+          <WindowManager />
+          {isAuthOpen && <AuthModal />}
+          <ToastContainer />
+          <TermityAuthModal />
+          <PortalDebugger />
+        </SeasonThemeProvider>
       </I18nProvider>
     </>
   );

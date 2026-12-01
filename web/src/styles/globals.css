@@ -473,3 +473,15 @@ code, kbd, samp, pre {
   caret-color: var(--m3-field-fg);
   transition: background-color 9999s ease-out;
 }
+
+/* ── PWA standalone: keep the installed window feeling native ────────
+ * No browser chrome to mask, so stop rubber-band scrolling and keep the
+ * page background pinned to the app token in light and dark modes. */
+@media (display-mode: standalone) {
+  html {
+    overscroll-behavior: none;
+  }
+  body {
+    background: var(--background);
+  }
+}

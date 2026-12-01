@@ -46,8 +46,9 @@ RUN mkdir -p /app/backend /app/frontend /app/storage
 COPY --from=builder-backend /build/backend/asagity-server /app/backend/asagity-server
 COPY core/.env.example /app/backend/.env.example
 
-COPY --from=builder-frontend /build/frontend/.output /app/frontend/.output
-COPY --from=builder-frontend /build/frontend/public /app/frontend/public
+# Vite/BuildX emits dist/ (not Nuxt's .output/). Public assets including
+# manifest.json, sw.js, offline.html and icons/ are copied into dist by Vite.
+COPY --from=builder-frontend /build/frontend/dist /app/frontend
 
 RUN mkdir -p /etc/nginx/http.d /etc/nginx/ssl
 
@@ -63,7 +64,23 @@ server {
     gzip on;
     gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/xml+rss text/javascript;
     gzip_min_length 1000;
-    
+
+    # PWA manifest: serve with a JSON MIME type (no redirect, no credentials).
+    # HTTPS is REQUIRED for installability outside localhost — terminate TLS
+    # at an ingress/reverse proxy until this server is configured with certs.
+    location = /manifest.json {
+        types { }
+        default_type application/manifest+json;
+        try_files $uri =404;
+    }
+
+    # Service worker: never cache the worker itself; allow root scope.
+    location = /sw.js {
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+        add_header Service-Worker-Allowed "/";
+        try_files $uri =404;
+    }
+
     # Frontend static files
     location / {
         try_files $uri $uri/ /index.html;

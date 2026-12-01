@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#39C5BB" />
+    <title>Asagity — 离线</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #121212;
+        color: rgba(255, 255, 255, 0.95);
+        font-family: "HarmonyOS Sans SC", system-ui, -apple-system, sans-serif;
+      }
+      main { text-align: center; padding: 2rem; }
+      img { width: 96px; height: 96px; }
+      h1 { font-size: 1.5rem; margin: 1.25rem 0 0.5rem; }
+      p { color: rgba(255, 255, 255, 0.4); font-size: 0.875rem; margin: 0 0 1.5rem; }
+      button {
+        border: 0;
+        border-radius: 999px;
+        padding: 0.75rem 1.5rem;
+        background: #39C5BB;
+        color: #121212;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="Asagity" />
+      <h1>网络暂时断开了</h1>
+      <p>Recovery 中... 检查连接后重试就好 desu!</p>
+      <button type="button" onclick="location.reload()">重新连接</button>
+    </main>
+  </body>
+</html>

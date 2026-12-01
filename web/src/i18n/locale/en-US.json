@@ -843,5 +843,11 @@
     "narrow": "Narrow",
     "medium": "Medium",
     "wide": "Wide"
+  },
+  "pwa": {
+    "install": "Install desktop app",
+    "installFailed": "Installation failed. Please try again.",
+    "updateTitle": "Asagity",
+    "updateMessage": "A new version is available. Refreshing…"
   }
 }

@@ -1,15 +1,20 @@
-const STATIC_CACHE = "asagity-static-v1";
-const DYNAMIC_CACHE = "asagity-dynamic-v1";
+const STATIC_CACHE = "asagity-static-v2";
+const DYNAMIC_CACHE = "asagity-dynamic-v2";
+const OFFLINE_URL = "/offline.html";
 
 const STATIC_ASSETS = [
+  "/",
   "/manifest.json",
   "/favicon.ico",
+  OFFLINE_URL,
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) => cache.addAll(STATIC_ASSETS))
   );
+  // New worker activates immediately; the page reload is handled by
+  // ServiceWorkerRegistration's controllerchange listener.
   self.skipWaiting();
 });
 
@@ -30,22 +35,20 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Skip non-GET requests
-  if (request.method !== "GET") return;
+  // Only handle GET requests from our own origin.
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
-  // Skip Next.js internal requests (RSC, HMR, webpack, data)
-  if (
-    url.pathname.startsWith("/_next/") ||
-    url.pathname.includes("__webpack") ||
-    url.pathname.includes("__turbopack") ||
-    request.headers.get("RSC") === "1" ||
-    request.headers.get("Next-Router-State-Tree") ||
-    request.headers.get("Next-Url")
-  ) {
+  // Navigations: network-first, fall back to the offline shell.
+  // Skipping HTML from the cache avoids stale bundle loops after a deploy.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request).catch(() => caches.match(OFFLINE_URL))
+    );
     return;
   }
 
-  // API requests: network-first with cache fallback
+  // API + health: network-first with cache fallback so read calls survive
+  // a flaky connection without serving stale writes.
   if (url.pathname.startsWith("/api/") || url.pathname === "/healthz") {
     event.respondWith(
       fetch(request)
@@ -59,16 +62,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Static assets: cache-first
+  // Fonts, sounds, images and PWA icons: cache-first, then network fill.
   if (
     url.pathname.startsWith("/fonts/") ||
     url.pathname.startsWith("/sounds/") ||
-    url.pathname.endsWith(".woff2") ||
-    url.pathname.endsWith(".ttf") ||
-    url.pathname.endsWith(".png") ||
-    url.pathname.endsWith(".jpg") ||
-    url.pathname.endsWith(".svg") ||
-    url.pathname.endsWith(".ico")
+    url.pathname.startsWith("/icons/") ||
+    /\.(woff2?|ttf|png|jpg|jpeg|svg|ico)$/.test(url.pathname)
   ) {
     event.respondWith(
       caches.match(request).then((cached) => {
@@ -83,6 +82,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Default: network-first (skip navigation caching to avoid stale HTML loops)
+  // Everything else: network-first.
   event.respondWith(fetch(request));
 });

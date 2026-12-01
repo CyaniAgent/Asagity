@@ -843,5 +843,11 @@
     "narrow": "狭い",
     "medium": "中",
     "wide": "広い"
+  },
+  "pwa": {
+    "install": "デスクトップアプリをインストール",
+    "installFailed": "インストールに失敗しました。もう一度お試しください。",
+    "updateTitle": "Asagity",
+    "updateMessage": "新しいバージョンが見つかりました。更新します…"
   }
 }

@@ -16,6 +16,7 @@ import { useFreeWindowStore } from "@/stores/freeWindow";
 import { useRouter } from "@/hooks/useRouter";
 import { useI18n } from "@/components/providers/I18nProvider";
 import { Icon } from "@/components/ui/Icon";
+import { InstallAppButton } from "@/components/ui/InstallAppButton";
 import { WelcomeMenuItem } from "./WelcomeMenuItem";
 import { useWelcomeStatusItems, type StatusItem } from "./WelcomeStatusBar";
 import { useInstanceMeta } from "./useInstanceMeta";
@@ -432,6 +433,9 @@ export function WelcomeActionPanel(_props: WelcomeActionPanelProps) {
             className="text-fgdim transition-transform group-hover:translate-x-0.5"
           />
         </button>
+
+        {/* ── Z3.5 PWA：可安装时才渲染的桌面安装入口 ── */}
+        <InstallAppButton fullWidth />
 
         {/* ── Z4 CTA：一屏一个 accent 实底主操作 + neutral 次操作，左对齐，无 glow ── */}
         <div className="flex flex-col gap-2">

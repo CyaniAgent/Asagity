@@ -1,17 +1,55 @@
 {
+  "id": "/",
   "name": "Asagity",
   "short_name": "Asagity",
   "description": "A cyan-tinted decentralized social universe",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#001421",
-  "theme_color": "#2E76B8",
+  "background_color": "#121212",
+  "theme_color": "#39C5BB",
   "orientation": "any",
   "icons": [
     {
-      "src": "/favicon.ico",
-      "sizes": "64x64",
-      "type": "image/x-icon"
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "时间线",
+      "short_name": "时间线",
+      "url": "/?source=pwa-shortcut",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Skyline Drive",
+      "short_name": "Drive",
+      "url": "/drive?source=pwa-shortcut",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ],
   "categories": ["social", "productivity"],
