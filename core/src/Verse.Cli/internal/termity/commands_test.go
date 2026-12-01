@@ -17,9 +17,9 @@ func TestSplitCommand(t *testing.T) {
 		args []string
 	}{
 		{"/start dev", "start", []string{"dev"}},
-		{"/start dev api", "start", []string{"dev", "api"}},
+		{"/start dev service", "start", []string{"dev", "service"}},
 		{"/status", "status", nil},
-		{"  /logs   engine ", "logs", []string{"engine"}},
+		{"  /logs   core ", "logs", []string{"core"}},
 		{"", "", nil},
 		{"   ", "", nil},
 		{"start", "start", nil}, // tolerated: no slash still strips
@@ -47,9 +47,11 @@ func TestResolveTarget(t *testing.T) {
 		{[]string{"dev"}, mode.Production, "all", mode.Lite, true},
 		{[]string{"prod"}, mode.Lite, "all", mode.Production, true},
 		{[]string{"dbless"}, mode.Lite, "all", mode.Databaseless, true},
-		{[]string{"api"}, mode.Lite, "api", mode.Lite, true},
-		{[]string{"dev", "api"}, mode.Production, "api", mode.Lite, true},
-		{[]string{"dbless", "engine"}, mode.Lite, "engine", mode.Databaseless, true},
+		{[]string{"service"}, mode.Lite, "service", mode.Lite, true},
+		{[]string{"dev", "service"}, mode.Production, "service", mode.Lite, true},
+		{[]string{"dbless", "core"}, mode.Lite, "core", mode.Databaseless, true},
+		{[]string{"engine"}, mode.Lite, "core", mode.Lite, true}, // legacy alias
+		{[]string{"api"}, mode.Lite, "service", mode.Lite, true}, // legacy alias
 		{[]string{"bogus"}, mode.Lite, "", mode.Lite, false},
 		{[]string{"dev", "bogus"}, mode.Lite, "", mode.Lite, false},
 	}

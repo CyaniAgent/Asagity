@@ -224,7 +224,7 @@ func TestColorizeServiceLine(t *testing.T) {
 	if got := strip(s.colorizeServiceLine("", "hello")); strings.Contains(got, "] ") {
 		t.Errorf("no svc: unexpected prefix in %q", got)
 	}
-	if got := strip(s.colorizeServiceLine("engine", "hello")); !strings.HasPrefix(got, "[engine] ") {
+	if got := strip(s.colorizeServiceLine("core", "hello")); !strings.HasPrefix(got, "[Core Engine] ") {
 		t.Errorf("svc prefix missing in %q", got)
 	}
 }
@@ -241,25 +241,25 @@ func TestOutcomeFollowFlags(t *testing.T) {
 	env := &Env{Runner: r, Mode: mode.Lite, st: st}
 
 	// /stop → unfollow.
-	out := cmdStop([]string{"api"}, env)
+	out := cmdStop([]string{"service"}, env)
 	if !out.OK || !out.Unfollow {
 		t.Errorf("/stop should unfollow: %+v", out)
 	}
 
 	// /destroy → unfollow.
-	out = cmdDestroy([]string{"api"}, env)
+	out = cmdDestroy([]string{"service"}, env)
 	if !out.OK || !out.Unfollow {
 		t.Errorf("/destroy should unfollow: %+v", out)
 	}
 }
 
-// TestLoggableMapsTargets: only engine/api have log files.
+// TestLoggableMapsTargets: only core/service have log files.
 func TestLoggableMapsTargets(t *testing.T) {
-	if got := loggable("engine"); len(got) != 1 || got[0] != "engine" {
-		t.Errorf("loggable(engine) = %v", got)
+	if got := loggable("core"); len(got) != 1 || got[0] != "core" {
+		t.Errorf("loggable(core) = %v", got)
 	}
 	if got := loggable("all"); len(got) != 2 {
-		t.Errorf("loggable(all) = %v, want engine+api", got)
+		t.Errorf("loggable(all) = %v, want core+service", got)
 	}
 }
 
@@ -283,9 +283,9 @@ func TestLogsFollowParsing(t *testing.T) {
 	}
 
 	// -f with a valid service but no log file yet → attaches anyway.
-	out = cmdLogsLines([]string{"-f", "engine"}, env)
-	if !out.OK || len(out.Follow) != 1 || out.Follow[0] != "engine" {
-		t.Errorf("/logs -f engine = %+v", out)
+	out = cmdLogsLines([]string{"-f", "core"}, env)
+	if !out.OK || len(out.Follow) != 1 || out.Follow[0] != "core" {
+		t.Errorf("/logs -f core = %+v", out)
 	}
 
 	out = cmdLogsLines([]string{"-f", "bogus"}, env)

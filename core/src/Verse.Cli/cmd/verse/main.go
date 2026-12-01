@@ -8,8 +8,8 @@
 //
 //	--mode=databaseless|lite|production   overrides everything for this run.
 //
-// Services: engine (Go daemon :SERVER_PORT), api (C# :VERSE_API_PORT),
-// db/redis containers (production only).
+// Services: core (Core Engine, Go daemon :SERVER_PORT), service (Service
+// Modules, C# :VERSE_API_PORT), db + cache-db containers (production only).
 package main
 
 import (
@@ -44,14 +44,17 @@ Interactive mode (Termity Base CLI):
   is persisted under .verse/sessions/ and browsable with /recent.
   scripts keep the argument form below — it is unchanged.
 
+Service keys (arguments): core | service | db | cache-db | all
+Display names: Core Engine | Service Modules | Database | Valkey
+
 Commands:
   start [prod|dev|dbless] [service]   start services (default: prod, all)
-  stop [all|engine|api|db|redis]      stop services (default: all)
-  destroy [-y] [all|engine|api|db|redis]  force-kill, asks y/N; -y for scripts
+  stop [all|core|service|db|cache-db] stop services (default: all)
+  destroy [-y] [all|core|service|db|cache-db]  force-kill, asks y/N; -y for scripts
   restart [prod|dev|dbless] [service] restart services (default: prod, all)
   status                              three-level status: process, port, /healthz
-  logs <service>                      print last 50 log lines (engine|api)
-  health                              check engine + api /healthz
+  logs <core|service>                 print last 50 log lines
+  health                              check Core Engine + Service Modules /healthz
   doctor                              environment and service diagnostics
   app list                            list installed .aap applications
   app enable <name>                   enable an application
@@ -61,15 +64,15 @@ Commands:
 
 Start shorthands (service defaults to all):
   start          production
-  start prod     production (PostgreSQL + Redis via docker)
+  start prod     production (PostgreSQL + Valkey via docker)
   start dev      developing lite (SQLite + in-process cache)
   start dbless   databaseless mock API (UI design / debugger)
-  start dev api  lite mode, api service only
+  start dev service  lite mode, Service Modules only
 
 Mode precedence: --mode flag > start shorthand > ASAGITY_MODE > production.
 status/logs/health/doctor resolve the mode the usual way (--mode > ASAGITY_MODE > production).
 
-Ports: engine :SERVER_PORT (default 2048), api :VERSE_API_PORT (default 2050).
+Ports: Core Engine :SERVER_PORT (default 2048), Service Modules :VERSE_API_PORT (default 2050).
 `
 
 func main() {
@@ -98,9 +101,17 @@ func run(argv []string) error {
 	switch rest[0] {
 	case "start":
 		svc, md := resolveStart(rest[1:], modeFlag)
-		return r.Start(svc, md)
+		key, ok := runner.Normalize(svc)
+		if !ok {
+			return unknownService(svc)
+		}
+		return r.Start(key, md)
 	case "stop":
-		r.Stop(svcArg(rest))
+		key, ok := runner.Normalize(svcArg(rest))
+		if !ok {
+			return unknownService(svcArg(rest))
+		}
+		r.Stop(key)
 		return nil
 	case "destroy":
 		// -y/--yes skips the prompt so automation can recover a wedged
@@ -114,22 +125,35 @@ func run(argv []string) error {
 				svc = a
 			}
 		}
-		if !skipPrompt && !confirmed(os.Stdin, fmt.Sprintf("force-kill %s (no graceful shutdown)", svc)) {
+		key, ok := runner.Normalize(svc)
+		if !ok {
+			return unknownService(svc)
+		}
+		if !skipPrompt && !confirmed(os.Stdin,
+			fmt.Sprintf("force-kill %s (no graceful shutdown)", runner.DisplayName(key))) {
 			fmt.Println("aborted")
 			return nil
 		}
-		r.Destroy(svc)
+		r.Destroy(key)
 		return nil
 	case "restart":
 		svc, md := resolveStart(rest[1:], modeFlag)
-		return r.Restart(svc, md)
+		key, ok := runner.Normalize(svc)
+		if !ok {
+			return unknownService(svc)
+		}
+		return r.Restart(key, md)
 	case "status":
 		return cmdStatus(r)
 	case "logs":
 		if len(rest) < 2 {
-			return fmt.Errorf("usage: versetool logs <engine|api>")
+			return fmt.Errorf("usage: versetool logs <core|service>")
 		}
-		return cmdLogs(r, rest[1])
+		key, ok := runner.Normalize(rest[1])
+		if !ok || (key != runner.Core && key != runner.Service) {
+			return fmt.Errorf("usage: versetool logs <core|service>")
+		}
+		return cmdLogs(r, key)
 	case "health":
 		return cmdHealth(r)
 	case "doctor":
@@ -216,14 +240,18 @@ func svcArg(rest []string) string {
 	return "all"
 }
 
+func unknownService(svc string) error {
+	return fmt.Errorf("unknown service %q (want all|core|service|db|cache-db)", svc)
+}
+
 func cmdStatus(r *runner.Runner) error {
 	st := r.Status()
-	fmt.Printf("%-8s %-9s %-7s %-7s %-10s\n", "SERVICE", "PROCESS", "PORT", "HEALTH", "RSS")
-	fmt.Println(strings.Repeat("-", 48))
+	fmt.Printf("%-16s %-9s %-7s %-7s %-10s\n", "SERVICE", "PROCESS", "PORT", "HEALTH", "RSS")
+	fmt.Println(strings.Repeat("-", 56))
 	for _, svc := range runner.All {
 		lv := st[svc]
-		fmt.Printf("%-8s %-9s %-7s %-7s %-10s\n",
-			svc, yesNo(lv.Process), yesNo(lv.Port), healthCell(svc, lv.Health), rssCell(lv.RSSKB))
+		fmt.Printf("%-16s %-9s %-7s %-7s %-10s\n",
+			runner.DisplayName(svc), yesNo(lv.Process), yesNo(lv.Port), healthCell(svc, lv.Health), rssCell(lv.RSSKB))
 	}
 	return nil
 }
@@ -237,7 +265,7 @@ func rssCell(kb int) string {
 }
 
 func healthCell(svc string, ok bool) string {
-	if svc == runner.DB || svc == runner.Redis {
+	if svc == runner.DB || svc == runner.CacheDB {
 		return "-"
 	}
 	return yesNo(ok)
@@ -251,8 +279,8 @@ func yesNo(ok bool) string {
 }
 
 func cmdLogs(r *runner.Runner, svc string) error {
-	if svc != runner.Engine && svc != runner.API {
-		return fmt.Errorf("usage: versetool logs <engine|api>")
+	if svc != runner.Core && svc != runner.Service {
+		return fmt.Errorf("usage: versetool logs <core|service>")
 	}
 	out, err := process.Tail(r.Proc().LogFile(svc), 50)
 	if err != nil {
@@ -263,12 +291,12 @@ func cmdLogs(r *runner.Runner, svc string) error {
 }
 
 func cmdHealth(r *runner.Runner) error {
-	eng := process.HealthOK(r.EngineURL()+"/healthz", 3*time.Second)
-	api := process.HealthOK(r.APIURL()+"/healthz", 3*time.Second)
-	fmt.Printf("engine %s (%s/healthz)\n", yesNo(eng), r.EngineURL())
-	fmt.Printf("api    %s (%s/healthz)\n", yesNo(api), r.APIURL())
-	if !eng {
-		return fmt.Errorf("engine unhealthy")
+	core := process.HealthOK(r.EngineURL()+"/healthz", 3*time.Second)
+	service := process.HealthOK(r.APIURL()+"/healthz", 3*time.Second)
+	fmt.Printf("%-16s %s (%s/healthz)\n", runner.DisplayName(runner.Core), yesNo(core), r.EngineURL())
+	fmt.Printf("%-16s %s (%s/healthz)\n", runner.DisplayName(runner.Service), yesNo(service), r.APIURL())
+	if !core {
+		return fmt.Errorf("%s unhealthy", runner.DisplayName(runner.Core))
 	}
 	return nil
 }
@@ -341,7 +369,7 @@ func cmdDB(cfg *config.Config, r *runner.Runner, md mode.Mode) error {
 	acc, err := engineapi.FetchDeveloperAccount(r.EngineURL(), 3*time.Second)
 	switch {
 	case err != nil:
-		fmt.Println("  account     : engine unreachable (start it with `versetool start`)")
+		fmt.Printf("  account     : %s unreachable (start it with `versetool start`)\n", runner.DisplayName(runner.Core))
 		return nil
 	case !acc.Exists:
 		fmt.Println("  account     : none seeded yet")

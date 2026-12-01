@@ -8,6 +8,8 @@ import (
 	"unicode"
 
 	"charm.land/lipgloss/v2"
+
+	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/runner"
 )
 
 // Theme palette: Yukinoshita Glacier (2026.Q4 season) — the same tokens the
@@ -120,14 +122,15 @@ func (s styles) colorizeRunnerLine(line string) string {
 }
 
 // colorizeServiceLine paints a live service log line (Supervisor style):
-// engine lines look like "2026/10/29 05:45:28 [db] message", api (.NET)
+// core lines look like "2026/10/29 05:45:28 [db] message", service (.NET)
 // lines like "warn: Microsoft.Hosting.Lifetime[0]". Severity keywords win
-// over the timestamp; a dim service tag is prefixed when svc is non-empty
-// (follow mode), so interleaved engine/api streams stay distinguishable.
+// over the timestamp; a dim full-name tag is prefixed when svc is non-empty
+// (follow mode), so interleaved Core Engine / Service Modules streams stay
+// distinguishable.
 func (s styles) colorizeServiceLine(svc, line string) string {
 	prefix := ""
 	if svc != "" {
-		prefix = s.dim.Render("[" + svc + "] ")
+		prefix = s.dim.Render("[" + runner.DisplayName(svc) + "] ")
 	}
 	lower := strings.ToLower(line)
 	switch {

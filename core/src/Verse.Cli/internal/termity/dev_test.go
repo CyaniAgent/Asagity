@@ -44,9 +44,9 @@ func TestParseGitPorcelain(t *testing.T) {
 // TestDevComponent pins path → component inference.
 func TestDevComponent(t *testing.T) {
 	cases := map[string]string{
-		"core/src/Verse.Engine/main.go":        "engine",
-		"core/src/Verse.Api/Program.cs":        "api",
-		"core/src/Verse.Data/Repo.cs":          "api",
+		"core/src/Verse.Engine/main.go":        "core",
+		"core/src/Verse.Api/Program.cs":        "service",
+		"core/src/Verse.Data/Repo.cs":          "service",
 		"core/src/Verse.Cli/cmd/verse/main.go": "cli",
 		"web/src/App.tsx":                      "web",
 		"docs/cli/termity-base-cli.md":         "docs",
@@ -67,12 +67,14 @@ func TestDevBuildTargets(t *testing.T) {
 		want []string
 		ok   bool
 	}{
-		{nil, []string{"engine", "api", "web"}, true},
-		{[]string{"all"}, []string{"engine", "api", "web"}, true},
-		{[]string{"engine"}, []string{"engine"}, true},
-		{[]string{"api"}, []string{"api"}, true},
+		{nil, []string{"core", "service", "web"}, true},
+		{[]string{"all"}, []string{"core", "service", "web"}, true},
+		{[]string{"core"}, []string{"core"}, true},
+		{[]string{"service"}, []string{"service"}, true},
 		{[]string{"web"}, []string{"web"}, true},
-		{[]string{"engine", "web"}, nil, false}, // one target at a time
+		{[]string{"engine"}, []string{"core"}, true}, // legacy alias
+		{[]string{"api"}, []string{"service"}, true}, // legacy alias
+		{[]string{"core", "web"}, nil, false},        // one target at a time
 		{[]string{"bogus"}, nil, false},
 	}
 	for _, c := range cases {
@@ -257,8 +259,8 @@ func TestDevCmdValidation(t *testing.T) {
 	if out := cmdDev([]string{"frobnicate"}, env); out.OK {
 		t.Error("/dev frobnicate should be a usage error")
 	}
-	if out := cmdDev([]string{"build", "engine", "web"}, env); out.OK {
-		t.Error("/dev build engine web should be a usage error")
+	if out := cmdDev([]string{"build", "core", "web"}, env); out.OK {
+		t.Error("/dev build core web should be a usage error")
 	}
 	if out := cmdDev([]string{"cache-clean"}, env); !out.OK {
 		t.Errorf("/dev cache-clean on an empty tree should succeed: %v", out)

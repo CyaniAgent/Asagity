@@ -33,7 +33,7 @@ func Run(cfg *config.Config, r *runner.Runner, md mode.Mode) []Check {
 	add("project-root", true, cfg.ProjectRoot)
 
 	if _, err := os.Stat(filepath.Join(cfg.ProjectRoot, ".env")); err == nil {
-		add(".env", true, "present (note: .env values override process env in the engine)")
+		add(".env", true, "present (note: .env values override process env in "+runner.DisplayName(runner.Core)+")")
 	} else {
 		add(".env", false, "missing; defaults will be used")
 	}
@@ -51,9 +51,9 @@ func Run(cfg *config.Config, r *runner.Runner, md mode.Mode) []Check {
 	if md.NeedsExternalServices() {
 		add("docker", toolOK("docker", "info"), versionOf("docker", "version", "--format", "{{.Server.Version}}"))
 		pgUp := process.PortOpen("127.0.0.1", dbPort(cfg), 500*time.Millisecond)
-		add("postgres-tcp", pgUp, "127.0.0.1:"+dbPort(cfg))
-		redisUp := process.PortOpen("127.0.0.1", "6379", 500*time.Millisecond)
-		add("redis-tcp", redisUp, "127.0.0.1:6379")
+		add("database-tcp", pgUp, "127.0.0.1:"+dbPort(cfg))
+		cacheDBUp := process.PortOpen("127.0.0.1", "6379", 500*time.Millisecond)
+		add("valkey-tcp", cacheDBUp, "127.0.0.1:6379")
 	} else {
 		add("external-db", true, "not required in mode="+md.String())
 	}
@@ -82,7 +82,7 @@ func Run(cfg *config.Config, r *runner.Runner, md mode.Mode) []Check {
 
 		// The developer account is seeded by the engine on first boot.
 		if acc, err := engineapi.FetchDeveloperAccount(r.EngineURL(), 3*time.Second); err != nil {
-			add("dev-account", false, "engine unreachable ("+r.EngineURL()+"); start it with `versetool start dev`")
+			add("dev-account", false, runner.DisplayName(runner.Core)+" unreachable ("+r.EngineURL()+"); start it with `versetool start dev`")
 		} else if !acc.Exists {
 			add("dev-account", false, "no administrator account yet; run `versetool start dev` to seed it")
 		} else {
@@ -91,13 +91,13 @@ func Run(cfg *config.Config, r *runner.Runner, md mode.Mode) []Check {
 	}
 
 	st := r.Status()
-	engHealth := process.HealthOK(r.EngineURL()+"/healthz", 3*time.Second)
-	add("engine-process", st[runner.Engine].Process, ":"+cfg.EnginePort)
-	add("engine-health", engHealth, r.EngineURL()+"/healthz")
+	coreHealth := process.HealthOK(r.EngineURL()+"/healthz", 3*time.Second)
+	add("core-process", st[runner.Core].Process, ":"+cfg.EnginePort)
+	add("core-health", coreHealth, r.EngineURL()+"/healthz")
 
 	if md != mode.Databaseless {
-		apiHealth := process.HealthOK(r.APIURL()+"/healthz", 3*time.Second)
-		add("api-health", apiHealth, r.APIURL()+"/healthz")
+		serviceHealth := process.HealthOK(r.APIURL()+"/healthz", 3*time.Second)
+		add("service-health", serviceHealth, r.APIURL()+"/healthz")
 	}
 
 	return out

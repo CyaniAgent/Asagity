@@ -32,12 +32,12 @@
 ```
 ╭─ Termity Base CLI ─ session 3f8a21c0 · lite ─╮
  21:30:12 /start dev
- [OK] engine starting (pid 123, :2048, mode=lite)
- [OK] api starting (pid 130, :2050)
+ [OK] Core Engine starting (pid 123, :2048, mode=lite)
+ [OK] Service Modules starting (pid 130, :2050)
  21:30:24 /status
- SERVICE  PROCESS  PORT  HEALTH  RSS
- engine   UP       UP   UP      18.1 MB
- api      UP       UP   UP      95.0 MB
+ SERVICE          PROCESS  PORT  HEALTH  RSS
+ Core Engine      UP       UP   UP      18.1 MB
+ Service Modules  UP       UP   UP      95.0 MB
 ╰──────────────────────────────────────────────╯
   ▸ /status▏
 ```
@@ -55,7 +55,7 @@
 | `/restart [mode] [service]` | `versetool restart ...` | |
 | `/destroy [service]` | 菜单 4) destroy all | **inline 二次确认**：提示后输入 `y` 才执行 |
 | `/status` `/health` `/doctor` | 菜单 5/6/7 | 渲染为对齐表格 |
-| `/logs [-f] <engine\|api\|off>` | 菜单 8/9 | 尾部 50 行；`-f` 实时 follow |
+| `/logs [-f] <core\|service\|off>` | 菜单 8/9 | 尾部 50 行；`-f` 实时 follow |
 | `/dev <build [...]\|cache-clean>` | （新） | 开发者工具，见 §3.4 |
 | `/app <list\|enable\|disable ...>` | 菜单 10 | |
 | `/db` | 菜单 d) | db status |
@@ -73,34 +73,34 @@
 Home Assistant Supervisor 的实时模型：
 
 1. **流式 runner 输出**：`captureStream` 把 stdout/stderr 逐行推入 TUI
-   （`Program.Send(liveMsg)`），build 进度、`[OK] engine starting` 边跑边显示；
-2. **服务日志自动 follow**：`/start`/`/restart` 成功后自动 tail engine/api 的
+   （`Program.Send(liveMsg)`），build 进度、`[OK] Core Engine starting` 边跑边显示；
+2. **服务日志自动 follow**：`/start`/`/restart` 成功后自动 tail core/service 的
    `.verse/logs/<svc>.log`（`/stop`/`/destroy` 自动断开）；`/logs -f <svc>` 手动
    挂载，`/logs off` 断开；
 3. **tail 实现**：300ms 轮询（零新依赖），inode 身份检测旋转（`os.SameFile`，
    纯 size 比较会漏掉"新文件比 offset 大"的 rotate），size 缩小检测原地截断，
    容忍文件尚未创建，跨读半行缓存；
 4. **着色**：`[db]`/`[runtime]` 等字母标签上 accent 色，error/fatal/panic/warn
-   按严重度着色，`.NET` 数字事件 id（`[0]`）不着色；follow 行带 `[engine]`/
-   `[api]` dim 前缀区分来源；
+   按严重度着色，`.NET` 数字事件 id（`[0]`）不着色；follow 行带 `[Core Engine]`/
+   `[Service Modules]` dim 前缀区分来源；
 5. **Ctrl+C 分层语义**：运行中→中断提示；空闲且 follow 中→先断开所有 tail；
-   再按→退出。输入行下方常驻 `⚡ live: api · engine` 状态行。
+   再按→退出。输入行下方常驻 `⚡ live: Service Modules · Core Engine` 状态行。
 
 ## 3.4 /dev 开发者功能（2026-10-30 增补）
 
 面向日常开发循环的两条子命令，构建逻辑全部下沉到 runner 包
 （`BuildEngine`/`BuildAPI`/`BuildWeb`，与 `/start` 单一事实源），termity 侧只做编排。
 
-### `/dev build [engine|api|web|all]`（默认 all）
+### `/dev build [core|service|web|all]`（默认 all）
 
 **先看再建**——执行前先打 git 改动摘要：
 
 1. `git status --porcelain` 着色列出（改动码 M/A/D/??/R 各有其色，R 取新名，
    引号路径还原；超过 8 条折叠为 `… +N more`）；
-2. 每条按路径推断组件归属：`core/src/Verse.Engine/`→engine、
-   `core/src/Verse.{Api,Data,Modules,Shared,Tests}/`→api、`web/`→web、
+2. 每条按路径推断组件归属：`core/src/Verse.Engine/`→core、
+   `core/src/Verse.{Api,Data,Modules,Shared,Tests}/`→service、`web/`→web、
    `core/src/Verse.Cli/`→cli（提示手工重建 versetool）、其余→core/docs/infra；
-3. 汇总 `→ touched: api · web`，并给出最窄建议
+3. 汇总 `→ touched: Service Modules · web`，并给出最窄建议
    （只动了 web → `hint: /dev build web`）；
 4. 然后流式构建请求的目标：runner 的 `streamCmd` 把子进程 stdout/stderr
    直连当前 stdout——termity 的 live capture 管道 fd 直通子进程，

@@ -11,22 +11,26 @@
 
 | 职责 | 说明 |
 |---|---|
-| 构建 | Go engine（`go build`）、.NET API（`dotnet publish` Release + ReadyToRun，失败回退 Debug）、web（`tsc + vite build`） |
+| 构建 | Go engine（`go build`）、.NET API（`dotnet publish` Release + ReadyToRun，失败回退 Debug）、web（`npm run build` → Asagity BuildX） |
 | 进程监管 | 启动/停止/重启/强杀，pid 与日志落盘 `.verse/`，端口健康等待 |
 | 诊断 | status 表格、health 探针、doctor 环境体检 |
 | 开发者工具 | git 感知构建、缓存清理、实时日志 follow（`/dev`、`/logs -f`） |
 
 监管对象与端口：
 
-| 服务 | 运行时 | 默认端口 | 生产附加 |
-|---|---|---|---|
-| engine | Go `verse-engine` | `:2048` | — |
-| api | .NET `Verse.Api` | `:2050` | — |
-| db | PostgreSQL（docker/podman） | — | ✓ |
-| redis | Valkey（docker/podman） | — | ✓ |
+| 简称（命令参数） | 全称（显示） | 运行时 | 默认端口 | 生产附加 |
+|---|---|---|---|---|
+| `core` | Core Engine | Go `verse-engine` | `:2048` | — |
+| `service` | Service Modules | .NET `Verse.Api` | `:2050` | — |
+| `db` | Database | PostgreSQL（docker/podman） | — | ✓ |
+| `cache-db` | Valkey | Valkey（docker/podman） | — | ✓ |
 
-运行模式：`prod`（production，全四服务）/ `dev`（lite，engine+api+SQLite）/
-`dbless`（仅 engine）。
+> 命名规范：**向服务下达动作（start/stop/restart/destroy/logs/dev build）一律用简称**，
+> 状态表、日志前缀、进度文案等用户可见输出一律用全称。旧名 `engine` / `api` /
+> `redis` 作为兼容别名保留，但不是首选写法（见 `internal/runner/service.go`）。
+
+运行模式：`prod`（production，全四服务）/ `dev`（lite，core + service + SQLite）/
+`dbless`（仅 core）。
 
 ## 2. 两种使用形态
 
@@ -58,8 +62,8 @@ REPL，Yukinoshita Glacier 主题着色，每次启动为全新 Session（输入
 | | `/destroy [service]` | **inline 二次确认**（输入 `y`），紧急时可强杀 |
 | 状态诊断 | `/status` | 对齐表格：进程/端口/健康/RSS |
 | | `/health` `/doctor` | 健康探针 / 环境体检 |
-| 日志 | `/logs [-f] <engine\|api\|off>` | 尾部 50 行；`-f` 实时 follow，`off` 断开 |
-| 开发者 | `/dev build [engine\|api\|web\|all]` | **先打 git 改动摘要**（着色 + 组件归属推断 + 最窄建议），再流式构建 |
+| 日志 | `/logs [-f] <core\|service\|off>` | 尾部 50 行；`-f` 实时 follow，`off` 断开 |
+| 开发者 | `/dev build [core\|service\|web\|all]` | **先打 git 改动摘要**（着色 + 组件归属推断 + 最窄建议），再流式构建 |
 | | `/dev cache-clean` | 清理冗余构建缓存（实测释放 ~280 MiB），运行中产物/共享缓存只报告保留 |
 | 模块/数据 | `/app <list\|enable\|disable> [name]` | 模块管理 |
 | | `/db` | 数据库状态 |
@@ -114,6 +118,7 @@ Verse.Cli/
 | 2026-10-29 | **实时日志流** | 缺陷修复「/start /stop 无法实时更新日志」：`captureStream` 逐行注入、`/start` 自动 follow、`/logs -f`、Ctrl+C 分层语义、`tailFile` inode 旋转检测（单测抓出纯 size 比较的漏检真 bug）；新增 9 测试 |
 | 2026-10-30/31 | **`/dev` 开发者功能** | `/dev build`（git porcelain 摘要着色 → 组件归属推断 → 流式构建）、`/dev cache-clean`（清单带体积 → 清理 → 释放报告，实测 280.3 MiB）；runner `buildCmd`（缓冲）→ `streamCmd`（流式）重构；vite dev server 护栏；新增 8 测试 |
 | 2026-11-04 | 集成入库（`d76decb`） | 实时流 + `/dev` 批次随 boot splash、系统信息窗口、README 改版一并提交 |
+| 2026-11-28 | 服务命名迁移 | `engine`→`core`（Core Engine）、`api`→`service`（Service Modules）、`redis`→`cache-db`（Valkey）；参数为简称、显示为全称，旧名保留为兼容别名 |
 
 验证方法沉淀：单元测试 38 个（termity 包）+ 全仓 gofmt/vet/test 零错误零警告；
 端到端用 Python `pty` 驱动（仓库无 tmux/expect，回车必须发 `\r`），三轮走查

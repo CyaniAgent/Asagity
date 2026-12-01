@@ -106,7 +106,7 @@ func init() {
 		{
 			Name:  "health",
 			Usage: "/health",
-			Desc:  "probe engine + api /healthz",
+			Desc:  "probe Core Engine + Service Modules /healthz",
 			Run:   cmdHealthLines,
 		},
 		{
@@ -117,13 +117,13 @@ func init() {
 		},
 		{
 			Name:  "logs",
-			Usage: "/logs [-f] <engine|api|off>",
+			Usage: "/logs [-f] <core|service|off>",
 			Desc:  "last 50 log lines; -f follows live, off detaches",
 			Run:   cmdLogsLines,
 		},
 		{
 			Name:  "dev",
-			Usage: "/dev <build [engine|api|web|all]|cache-clean>",
+			Usage: "/dev <build [core|service|web|all]|cache-clean>",
 			Desc:  "dev tools: git-aware build, redundant cache cleanup",
 			Run:   cmdDev,
 		},
@@ -315,28 +315,19 @@ func resolveTarget(args []string, def mode.Mode) (string, mode.Mode, bool) {
 			svc = args[0]
 		}
 	}
-	for _, known := range runner.All {
-		if svc == known {
-			return svc, md, true
-		}
+	key, ok := runner.Normalize(svc)
+	if !ok {
+		return "", md, false
 	}
-	if svc == "all" {
-		return svc, md, true
-	}
-	return "", md, false
+	return key, md, true
 }
 
 // serviceArg validates a bare "[service]" argument (stop/destroy).
 func serviceArg(args []string) (string, bool) {
 	if len(args) == 0 {
-		return "all", true
+		return runner.AllServices, true
 	}
-	for _, known := range runner.All {
-		if args[0] == known {
-			return args[0], true
-		}
-	}
-	return "", false
+	return runner.Normalize(args[0])
 }
 
 func invalidUsage(env *Env, usage string) Outcome {
@@ -382,22 +373,22 @@ func cmdDestroy(args []string, env *Env) Outcome {
 }
 
 // loggable maps a start target to the services whose logs are worth tailing
-// (only engine and api write log files; db/redis are docker compose).
+// (only core and service write log files; db/cache-db are docker compose).
 func loggable(svc string) []string {
 	switch svc {
-	case runner.Engine, runner.API:
+	case runner.Core, runner.Service:
 		return []string{svc}
 	default: // "all"
-		return []string{runner.Engine, runner.API}
+		return []string{runner.Core, runner.Service}
 	}
 }
 
 func cmdStatusLines(_ []string, env *Env) Outcome {
 	st := env.Runner.Status()
-	head := fmt.Sprintf("%-8s %-9s %-7s %-7s %-10s", "SERVICE", "PROCESS", "PORT", "HEALTH", "RSS")
+	head := fmt.Sprintf("%-16s %-9s %-7s %-7s %-10s", "SERVICE", "PROCESS", "PORT", "HEALTH", "RSS")
 	lines := []string{
 		env.st.dim.Render(head),
-		env.st.dim.Render(strings.Repeat("─", 48)),
+		env.st.dim.Render(strings.Repeat("─", 56)),
 	}
 	for _, svc := range runner.All {
 		lv := st[svc]
@@ -406,7 +397,7 @@ func cmdStatusLines(_ []string, env *Env) Outcome {
 			rss = fmt.Sprintf("%.1f MB", float64(lv.RSSKB)/1024.0)
 		}
 		lines = append(lines, fmt.Sprintf("%s %s %s %s %s",
-			padCell(svc, 8),
+			padCell(runner.DisplayName(svc), 16),
 			upDownCell(env.st, lv.Process, 7),
 			upDownCell(env.st, lv.Port, 7),
 			healthCell(env.st, lv.Health, svc, 7),
@@ -433,7 +424,7 @@ func upDownCell(st styles, ok bool, width int) string {
 }
 
 func healthCell(st styles, health bool, svc string, width int) string {
-	if svc != runner.Engine && svc != runner.API {
+	if svc != runner.Core && svc != runner.Service {
 		return st.dim.Render(padCell("-", width))
 	}
 	if health {
@@ -443,13 +434,13 @@ func healthCell(st styles, health bool, svc string, width int) string {
 }
 
 func cmdHealthLines(_ []string, env *Env) Outcome {
-	eng := process.HealthOK(env.Runner.EngineURL()+"/healthz", 3*time.Second)
-	api := process.HealthOK(env.Runner.APIURL()+"/healthz", 3*time.Second)
+	core := process.HealthOK(env.Runner.EngineURL()+"/healthz", 3*time.Second)
+	service := process.HealthOK(env.Runner.APIURL()+"/healthz", 3*time.Second)
 	lines := []string{
-		fmt.Sprintf("engine %s (%s/healthz)", upDownCell(env.st, eng, 0), env.Runner.EngineURL()),
-		fmt.Sprintf("api    %s (%s/healthz)", upDownCell(env.st, api, 0), env.Runner.APIURL()),
+		fmt.Sprintf("%-16s %s (%s/healthz)", runner.DisplayName(runner.Core), upDownCell(env.st, core, 0), env.Runner.EngineURL()),
+		fmt.Sprintf("%-16s %s (%s/healthz)", runner.DisplayName(runner.Service), upDownCell(env.st, service, 0), env.Runner.APIURL()),
 	}
-	return Outcome{OK: eng, Lines: lines}
+	return Outcome{OK: core, Lines: lines}
 }
 
 func cmdDoctorLines(_ []string, env *Env) Outcome {
@@ -480,20 +471,24 @@ func cmdLogsLines(args []string, env *Env) Outcome {
 		return Outcome{OK: true, Unfollow: true,
 			Lines: []string{env.st.dim.Render("log follow detached")}}
 	}
-	if len(args) != 1 || (args[0] != runner.Engine && args[0] != runner.API) {
-		return invalidUsage(env, "/logs [-f] <engine|api|off>")
+	if len(args) != 1 {
+		return invalidUsage(env, "/logs [-f] <core|service|off>")
 	}
-	data, err := os.ReadFile(env.Runner.Proc().LogFile(args[0]))
+	key, ok := runner.Normalize(args[0])
+	if !ok || (key != runner.Core && key != runner.Service) {
+		return invalidUsage(env, "/logs [-f] <core|service|off>")
+	}
+	data, err := os.ReadFile(env.Runner.Proc().LogFile(key))
 	if err != nil {
 		if follow {
 			// No log yet (service not started) — still attach: the file may
 			// appear when the service boots.
-			return Outcome{OK: true, Follow: []string{args[0]},
+			return Outcome{OK: true, Follow: []string{key},
 				Lines: []string{env.st.dim.Render(
-					fmt.Sprintf("no log for %s yet — following, waiting for output...", args[0]))}}
+					fmt.Sprintf("no log for %s yet — following, waiting for output...", runner.DisplayName(key)))}}
 		}
 		return Outcome{OK: false, Lines: []string{
-			env.st.fail.Render(fmt.Sprintf("no log for %s: %v", args[0], err))}}
+			env.st.fail.Render(fmt.Sprintf("no log for %s: %v", runner.DisplayName(key), err))}}
 	}
 	all := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	if len(all) > 50 {
@@ -501,7 +496,7 @@ func cmdLogsLines(args []string, env *Env) Outcome {
 	}
 	lines := make([]string, 0, len(all))
 	for _, ln := range all {
-		lines = append(lines, env.st.colorizeServiceLine(args[0], ln))
+		lines = append(lines, env.st.colorizeServiceLine(key, ln))
 	}
 	if len(lines) == 0 {
 		lines = append(lines, env.st.dim.Render("(empty log)"))
@@ -509,7 +504,7 @@ func cmdLogsLines(args []string, env *Env) Outcome {
 	if follow {
 		// The TUI attaches the tail and prints its own "following" banner
 		// when it processes this outcome — no duplicate footer here.
-		return Outcome{OK: true, Follow: []string{args[0]}, Lines: lines}
+		return Outcome{OK: true, Follow: []string{key}, Lines: lines}
 	}
 	return Outcome{OK: true, Lines: lines}
 }

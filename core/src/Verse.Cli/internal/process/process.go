@@ -39,12 +39,37 @@ func New(verseDir string) (*Manager, error) {
 
 func (m *Manager) pidFile(name string) string { return filepath.Join(m.PIDDir, name+".pid") }
 
-// LogFile returns the log path for a service.
-func (m *Manager) LogFile(name string) string { return filepath.Join(m.LogDir, name+".log") }
+// legacyFileStem maps the canonical service keys to the pid/log file stems
+// used before the service rename. Files are read from both locations so a
+// running stack survives an upgrade; new writes always use the canonical key.
+var legacyFileStem = map[string]string{
+	"core":     "engine",
+	"service":  "api",
+	"cache-db": "redis",
+}
 
-// PidOf reads the recorded pid, or 0 when absent/stale.
-func (m *Manager) PidOf(name string) int {
-	data, err := os.ReadFile(m.pidFile(name))
+func (m *Manager) newLogFile(name string) string {
+	return filepath.Join(m.LogDir, name+".log")
+}
+
+// LogFile returns the readable log path for a service, preferring the current
+// key and falling back to the legacy stem when only that file exists.
+func (m *Manager) LogFile(name string) string {
+	path := m.newLogFile(name)
+	if _, err := os.Stat(path); err == nil {
+		return path
+	}
+	if old, ok := legacyFileStem[name]; ok {
+		legacy := m.newLogFile(old)
+		if _, err := os.Stat(legacy); err == nil {
+			return legacy
+		}
+	}
+	return path
+}
+
+func (m *Manager) readPid(path string) int {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return 0
 	}
@@ -53,6 +78,25 @@ func (m *Manager) PidOf(name string) int {
 		return 0
 	}
 	return pid
+}
+
+// clearPid removes both current and legacy pid files for a service.
+func (m *Manager) clearPid(name string) {
+	_ = os.Remove(m.pidFile(name))
+	if old, ok := legacyFileStem[name]; ok {
+		_ = os.Remove(m.pidFile(old))
+	}
+}
+
+// PidOf reads the recorded pid, or 0 when absent/stale.
+func (m *Manager) PidOf(name string) int {
+	if pid := m.readPid(m.pidFile(name)); pid > 0 {
+		return pid
+	}
+	if old, ok := legacyFileStem[name]; ok {
+		return m.readPid(m.pidFile(old))
+	}
+	return 0
 }
 
 // Alive reports whether pid exists (SIG 0 probe).
@@ -74,7 +118,7 @@ func (m *Manager) Spawn(name, dir string, extraEnv map[string]string, argv ...st
 		_ = m.Kill(name)
 	}
 
-	logF, err := os.OpenFile(m.LogFile(name), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	logF, err := os.OpenFile(m.newLogFile(name), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return 0, fmt.Errorf("open log: %w", err)
 	}
@@ -100,7 +144,7 @@ func (m *Manager) Spawn(name, dir string, extraEnv map[string]string, argv ...st
 	go func() {
 		_ = cmd.Wait()
 		if m.PidOf(name) == pid {
-			_ = os.Remove(m.pidFile(name))
+			m.clearPid(name)
 		}
 	}()
 
@@ -110,7 +154,7 @@ func (m *Manager) Spawn(name, dir string, extraEnv map[string]string, argv ...st
 // Kill stops a service: SIGTERM, grace period, then SIGKILL.
 func (m *Manager) Kill(name string) error {
 	pid := m.PidOf(name)
-	_ = os.Remove(m.pidFile(name))
+	m.clearPid(name)
 	if pid == 0 {
 		return nil
 	}
@@ -135,7 +179,7 @@ func (m *Manager) Kill(name string) error {
 // stop; Destroy is for wedged processes that ignore SIGTERM.
 func (m *Manager) Destroy(name string) {
 	pid := m.PidOf(name)
-	_ = os.Remove(m.pidFile(name))
+	m.clearPid(name)
 	if pid == 0 {
 		return
 	}

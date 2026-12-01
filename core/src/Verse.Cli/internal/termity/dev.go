@@ -2,7 +2,7 @@ package termity
 
 // /dev — developer tools inside the REPL.
 //
-//	/dev build [engine|api|web|all]   git-aware build: show what changed,
+//	/dev build [core|service|web|all] git-aware build: show what changed,
 //	                                  then rebuild the requested components
 //	/dev cache-clean                  purge redundant build caches, report
 //	                                  artifacts and shared caches it keeps
@@ -27,7 +27,7 @@ import (
 // cmdDev dispatches the developer subcommands.
 func cmdDev(args []string, env *Env) Outcome {
 	if len(args) == 0 {
-		return invalidUsage(env, "/dev <build [engine|api|web|all]|cache-clean>")
+		return invalidUsage(env, "/dev <build [core|service|web|all]|cache-clean>")
 	}
 	switch args[0] {
 	case "build":
@@ -35,7 +35,7 @@ func cmdDev(args []string, env *Env) Outcome {
 	case "cache-clean":
 		return cmdDevCacheClean(env)
 	default:
-		return invalidUsage(env, "/dev <build [engine|api|web|all]|cache-clean>")
+		return invalidUsage(env, "/dev <build [core|service|web|all]|cache-clean>")
 	}
 }
 
@@ -46,12 +46,16 @@ func cmdDev(args []string, env *Env) Outcome {
 func cmdDevBuild(args []string, env *Env) Outcome {
 	targets, ok := devBuildTargets(args)
 	if !ok {
-		return invalidUsage(env, "/dev build [engine|api|web|all]")
+		return invalidUsage(env, "/dev build [core|service|web|all]")
 	}
 
 	lines := devGitSummary(env)
+	shown := make([]string, 0, len(targets))
+	for _, t := range targets {
+		shown = append(shown, runner.DisplayName(t))
+	}
 	lines = append(lines,
-		env.st.dim.Render("→ building: "+strings.Join(targets, " · ")),
+		env.st.dim.Render("→ building: "+strings.Join(shown, " · ")),
 		"")
 
 	failed := ""
@@ -59,15 +63,15 @@ func cmdDevBuild(args []string, env *Env) Outcome {
 		for _, t := range targets {
 			var err error
 			switch t {
-			case runner.Engine:
-				err = devBuildOne("engine", env.Runner.BuildEngine)
-			case runner.API:
-				err = devBuildOne("api", env.Runner.BuildAPI)
+			case runner.Core:
+				err = devBuildOne(runner.DisplayName(t), env.Runner.BuildEngine)
+			case runner.Service:
+				err = devBuildOne(runner.DisplayName(t), env.Runner.BuildAPI)
 			case "web":
 				err = devBuildOne("web", env.Runner.BuildWeb)
 			}
 			if err != nil {
-				fmt.Printf("[FAIL] %s build: %v\n", t, err)
+				fmt.Printf("[FAIL] %s build: %v\n", runner.DisplayName(t), err)
 				failed = t
 				return // stop at the first failure — later targets would likely fail too
 			}
@@ -92,17 +96,18 @@ func devBuildOne(name string, build func() error) error {
 // devBuildTargets maps the command arguments to build targets.
 // No argument means "all" — the safe default for a full rebuild.
 func devBuildTargets(args []string) ([]string, bool) {
-	const all = "engine api web"
+	all := []string{runner.Core, runner.Service, "web"}
 	switch {
-	case len(args) == 0:
-		return strings.Fields(all), true
-	case args[0] == "all":
-		return strings.Fields(all), true
-	case args[0] == "engine" || args[0] == runner.API || args[0] == "web":
-		if len(args) > 1 {
-			return nil, false
+	case len(args) == 0, args[0] == "all":
+		return all, true
+	case len(args) == 1:
+		if args[0] == "web" {
+			return []string{"web"}, true
 		}
-		return []string{args[0]}, true
+		if key, ok := runner.Normalize(args[0]); ok && key != runner.AllServices &&
+			key != runner.DB && key != runner.CacheDB {
+			return []string{key}, true
+		}
 	}
 	return nil, false
 }
@@ -149,10 +154,10 @@ func devGitSummary(env *Env) []string {
 	}
 
 	// Build-relevant components touched (cli/docs/infra don't affect the
-	// engine/api/web binaries).
+	// core/service/web binaries). Display full names for service components.
 	names := make([]string, 0, len(comps))
 	for c := range comps {
-		names = append(names, c)
+		names = append(names, runner.DisplayName(c))
 	}
 	sort.Strings(names)
 	lines = append(lines, st.dim.Render("→ touched: "+strings.Join(names, " · ")))
@@ -185,11 +190,11 @@ func parseGitPorcelain(out string) []gitChange {
 func devComponent(path string) string {
 	switch {
 	case strings.HasPrefix(path, "core/src/Verse.Engine/"):
-		return runner.Engine
+		return runner.Core
 	case strings.HasPrefix(path, "core/src/Verse.Cli/"):
 		return "cli"
 	case strings.HasPrefix(path, "core/src/"): // Api/Data/Modules/Shared/Tests
-		return runner.API
+		return runner.Service
 	case strings.HasPrefix(path, "core/"):
 		return "core"
 	case strings.HasPrefix(path, "web/"):
@@ -208,7 +213,7 @@ func devBuildHint(comps map[string]int) string {
 			"core/src/Verse.Cli: go build -o bin/versetool ./cmd/verse"
 	}
 	var buildable []string
-	for _, c := range []string{runner.Engine, runner.API, "web"} {
+	for _, c := range []string{runner.Core, runner.Service, "web"} {
 		if comps[c] > 0 {
 			buildable = append(buildable, c)
 		}

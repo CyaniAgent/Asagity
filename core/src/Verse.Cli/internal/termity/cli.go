@@ -158,7 +158,7 @@ func (m *model) startFollow(svc string) {
 	path := m.env.Runner.Proc().LogFile(svc)
 	send := m.send
 	st := m.st
-	m.println(st.dim.Render(fmt.Sprintf("— following %s log (Ctrl+C or /logs off to stop) —", svc)))
+	m.println(st.dim.Render(fmt.Sprintf("— following %s log (Ctrl+C or /logs off to stop) —", runner.DisplayName(svc))))
 	go tailFile(path, svc, stop, func(line string) {
 		send(liveMsg{svc: svc, line: line}) // styled on the render side
 	})
@@ -169,7 +169,7 @@ func (m *model) stopFollow(svc string) {
 	if stop, ok := m.following[svc]; ok {
 		close(stop)
 		delete(m.following, svc)
-		m.println(m.st.dim.Render(fmt.Sprintf("— detached %s log —", svc)))
+		m.println(m.st.dim.Render(fmt.Sprintf("— detached %s log —", runner.DisplayName(svc))))
 	}
 }
 
@@ -256,8 +256,10 @@ func tailFile(path, svc string, stop <-chan struct{}, emit func(string)) {
 
 // banner is the startup header.
 func (m model) banner() string {
-	head := fmt.Sprintf("Termity Base CLI · asagity verse tool · mode=%s · engine :%s · api :%s",
-		m.env.Mode, m.env.Cfg.EnginePort, m.env.Cfg.APIPort)
+	head := fmt.Sprintf("Termity Base CLI · asagity verse tool · mode=%s · %s :%s · %s :%s",
+		m.env.Mode,
+		runner.DisplayName(runner.Core), m.env.Cfg.EnginePort,
+		runner.DisplayName(runner.Service), m.env.Cfg.APIPort)
 	return m.st.header.Render(head)
 }
 

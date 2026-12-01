@@ -1,11 +1,11 @@
 // Package runner starts, stops and inspects services per runtime mode.
 //
-// Managed processes:
+// Managed processes (canonical short keys; see service.go for display names):
 //
-//	engine - Go verse-engine daemon (HTTP on SERVER_PORT)
-//	api    - C# Verse.Api via dotnet (HTTP on VERSE_API_PORT)
-//	db     - postgres container (production only)
-//	redis  - redis container (production only)
+//	core      - Core Engine, Go verse-engine daemon (HTTP on SERVER_PORT)
+//	service   - Service Modules, C# Verse.Api via dotnet (HTTP on VERSE_API_PORT)
+//	db        - Database, postgres container (production only)
+//	cache-db  - Valkey, redis container (production only)
 package runner
 
 import (
@@ -22,32 +22,21 @@ import (
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/process"
 )
 
-// Service names.
-const (
-	Engine = "engine"
-	API    = "api"
-	DB     = "db"
-	Redis  = "redis"
-)
-
 // LiteDeveloperPassword is the fixed, dev-only password of the account that
 // the engine seeds into the lite SQLite database. The engine owns the
 // authoritative copy (core/src/Verse.Engine/internal/platform/database/seed.go);
 // keep both in sync.
 const LiteDeveloperPassword = "Asagity-dev1234"
 
-// All lists every manageable service.
-var All = []string{Engine, API, DB, Redis}
-
 // ForMode lists the services that should run under md.
 func ForMode(md mode.Mode) []string {
 	switch md {
 	case mode.Databaseless:
-		return []string{Engine}
+		return []string{Core}
 	case mode.Lite:
-		return []string{Engine, API}
+		return []string{Core, Service}
 	default:
-		return []string{DB, Redis, Engine, API}
+		return []string{DB, CacheDB, Core, Service}
 	}
 }
 
@@ -77,14 +66,18 @@ func (r *Runner) APIURL() string { return "http://127.0.0.1:" + r.cfg.APIPort }
 
 // Start boots svc (or every service for md when svc is "all"/"").
 func (r *Runner) Start(svc string, md mode.Mode) error {
+	key, ok := Normalize(svc)
+	if !ok {
+		return fmt.Errorf("unknown service %q (want all|core|service|db|cache-db)", svc)
+	}
 	targets := ForMode(md)
-	if svc != "" && svc != "all" {
-		targets = []string{svc}
+	if key != AllServices {
+		targets = []string{key}
 	}
 	var failed []string
 	for _, t := range targets {
 		if err := r.startOne(t, md); err != nil {
-			fmt.Printf("[FAIL] %s: %v\n", t, err)
+			fmt.Printf("[FAIL] %s: %v\n", DisplayName(t), err)
 			failed = append(failed, t)
 			continue
 		}
@@ -97,16 +90,14 @@ func (r *Runner) Start(svc string, md mode.Mode) error {
 
 func (r *Runner) startOne(svc string, md mode.Mode) error {
 	switch svc {
-	case Engine:
+	case Core:
 		return r.startEngine(md)
-	case API:
+	case Service:
 		return r.startAPI(md)
-	case DB:
-		return r.composeUp("postgres")
-	case Redis:
-		return r.composeUp("redis")
+	case DB, CacheDB:
+		return r.composeUp(ComposeService(svc))
 	default:
-		return fmt.Errorf("unknown service %q (want all|engine|api|db|redis)", svc)
+		return fmt.Errorf("unknown service %q (want all|core|service|db|cache-db)", svc)
 	}
 }
 
@@ -114,7 +105,7 @@ func (r *Runner) startOne(svc string, md mode.Mode) error {
 // (never `go run`: its child would outlive the supervised parent).
 // BuildEngine compiles the Go engine into .verse/bin/verse-engine.
 // Shared by /start (which then spawns the binary) and the termity
-// "/dev build engine" command.
+// "/dev build core" command.
 func (r *Runner) BuildEngine() error {
 	dir := filepath.Join(r.cfg.ProjectRoot, "core", "src", "Verse.Engine")
 	if _, err := os.Stat(dir); err != nil {
@@ -128,7 +119,7 @@ func (r *Runner) BuildEngine() error {
 }
 
 // BuildAPI publishes Verse.Api (Release + ReadyToRun, Debug fallback).
-// Shared by /start and "/dev build api".
+// Shared by /start and "/dev build service".
 func (r *Runner) BuildAPI() error {
 	srcDir := filepath.Join(r.cfg.ProjectRoot, "core", "src")
 	if _, err := os.Stat(filepath.Join(srcDir, "Verse.Api", "Verse.Api.csproj")); err != nil {
@@ -138,7 +129,7 @@ func (r *Runner) BuildAPI() error {
 	return err
 }
 
-// BuildWeb runs the frontend build (tsc --noEmit && vite build).
+// BuildWeb runs the frontend build through Asagity BuildX (npm run build).
 func (r *Runner) BuildWeb() error {
 	dir := filepath.Join(r.cfg.ProjectRoot, "web")
 	if _, err := os.Stat(filepath.Join(dir, "package.json")); err != nil {
@@ -156,7 +147,7 @@ func (r *Runner) startEngine(md mode.Mode) error {
 	}
 	dir := filepath.Join(r.cfg.ProjectRoot, "core", "src", "Verse.Engine")
 	bin := filepath.Join(r.cfg.VerseDir, "bin", "verse-engine")
-	pid, err := r.proc.Spawn(Engine, dir, map[string]string{
+	pid, err := r.proc.Spawn(Core, dir, map[string]string{
 		"ASAGITY_MODE":     md.String(),
 		"SERVER_PORT":      r.cfg.EnginePort,
 		"LITE_SQLITE_PATH": r.cfg.LiteDBPath(),
@@ -165,8 +156,8 @@ func (r *Runner) startEngine(md mode.Mode) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("[OK] engine starting (pid %d, :%s, mode=%s)\n", pid, r.cfg.EnginePort, md)
-	if err := waitPort(r.cfg.EnginePort, 45*time.Second, Engine); err != nil {
+	fmt.Printf("[OK] %s starting (pid %d, :%s, mode=%s)\n", DisplayName(Core), pid, r.cfg.EnginePort, md)
+	if err := waitPort(r.cfg.EnginePort, 45*time.Second, DisplayName(Core), Core); err != nil {
 		return err
 	}
 	r.printDeveloperHint(md)
@@ -252,12 +243,12 @@ func (r *Runner) startAPI(md mode.Mode) error {
 		env[k] = v
 	}
 
-	pid, err := r.proc.Spawn(API, apiDir, env, "dotnet", dll)
+	pid, err := r.proc.Spawn(Service, apiDir, env, "dotnet", dll)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("[OK] api starting (pid %d, :%s)\n", pid, r.cfg.APIPort)
-	return waitPort(r.cfg.APIPort, 90*time.Second, API)
+	fmt.Printf("[OK] %s starting (pid %d, :%s)\n", DisplayName(Service), pid, r.cfg.APIPort)
+	return waitPort(r.cfg.APIPort, 90*time.Second, DisplayName(Service), Service)
 }
 
 // publishAPI publishes the API with ReadyToRun and returns the dll path.
@@ -319,16 +310,18 @@ func streamCmd(dir, name string, args ...string) error {
 	return cmd.Run()
 }
 
-func waitPort(port string, timeout time.Duration, name string) error {
+// waitPort reports displayName in progress text and the short key in the
+// actionable `versetool logs <key>` hint.
+func waitPort(port string, timeout time.Duration, displayName, key string) error {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		if process.PortOpen("127.0.0.1", port, 500*time.Millisecond) {
-			fmt.Printf("[OK] %s is listening on :%s\n", name, port)
+			fmt.Printf("[OK] %s is listening on :%s\n", displayName, port)
 			return nil
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	return fmt.Errorf("%s did not listen on :%s within %s (see `versetool logs %s`)", name, port, timeout, name)
+	return fmt.Errorf("%s did not listen on :%s within %s (see `versetool logs %s`)", displayName, port, timeout, key)
 }
 
 func (r *Runner) composeFile() (string, error) {
@@ -354,83 +347,89 @@ func (r *Runner) composeUp(svc string) error {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("docker compose up %s: %v\n%s", svc, err, out)
 	}
-	fmt.Printf("[OK] %s container started\n", svc)
+	fmt.Printf("[OK] %s container started\n", DisplayName(svc))
 	return nil
 }
 
 func (r *Runner) composeStop(svc string) {
 	if !dockerOK() {
-		fmt.Printf("[SKIP] %s: docker unavailable\n", svc)
+		fmt.Printf("[SKIP] %s: docker unavailable\n", DisplayName(svc))
 		return
 	}
 	file, err := r.composeFile()
 	if err != nil {
 		return
 	}
-	cmd := exec.Command("docker", "compose", "-f", file, "stop", svc)
+	cmd := exec.Command("docker", "compose", "-f", file, "stop", ComposeService(svc))
 	cmd.Dir = r.cfg.ProjectRoot
 	_ = cmd.Run()
-	fmt.Printf("[STOP] %s container stopped\n", svc)
+	fmt.Printf("[STOP] %s container stopped\n", DisplayName(svc))
 }
 
 // Stop halts svc (or all four when svc is "all"/"").
 func (r *Runner) Stop(svc string) {
-	targets := []string{svc}
-	if svc == "" || svc == "all" {
-		targets = []string{Engine, API, Redis, DB}
+	key, ok := Normalize(svc)
+	if !ok {
+		fmt.Printf("[WARN] unknown service %q\n", svc)
+		return
+	}
+	targets := []string{key}
+	if key == AllServices {
+		targets = []string{Core, Service, CacheDB, DB}
 	}
 	for _, t := range targets {
 		switch t {
-		case Engine, API:
+		case Core, Service:
 			_ = r.proc.Kill(t)
-			fmt.Printf("[STOP] %s stopped\n", t)
-		case DB, Redis:
+			fmt.Printf("[STOP] %s stopped\n", DisplayName(t))
+		case DB, CacheDB:
 			r.composeStop(t)
-		default:
-			fmt.Printf("[WARN] unknown service %q\n", t)
 		}
 	}
 }
 
 // Destroy force-kills svc (or all four when svc is "all"/""): SIGKILL with
-// no grace period for engine/api, `docker compose kill` for db/redis.
+// no grace period for core/service, `docker compose kill` for db/cache-db.
 // Emergency counterpart of Stop — a wedged process that ignores SIGTERM
 // still goes down.
 func (r *Runner) Destroy(svc string) {
-	targets := []string{svc}
-	if svc == "" || svc == "all" {
-		targets = []string{Engine, API, Redis, DB}
+	key, ok := Normalize(svc)
+	if !ok {
+		fmt.Printf("[WARN] unknown service %q\n", svc)
+		return
+	}
+	targets := []string{key}
+	if key == AllServices {
+		targets = []string{Core, Service, CacheDB, DB}
 	}
 	for _, t := range targets {
 		switch t {
-		case Engine, API:
+		case Core, Service:
 			if r.proc.PidOf(t) == 0 {
-				fmt.Printf("[KILL] %s not running\n", t)
+				fmt.Printf("[KILL] %s not running\n", DisplayName(t))
 				continue
 			}
 			r.proc.Destroy(t)
-			fmt.Printf("[KILL] %s force-killed\n", t)
-		case DB, Redis:
+			fmt.Printf("[KILL] %s force-killed\n", DisplayName(t))
+		case DB, CacheDB:
 			r.composeKill(t)
-		default:
-			fmt.Printf("[WARN] unknown service %q\n", t)
 		}
 	}
 }
 
 func (r *Runner) composeKill(svc string) {
 	if !dockerOK() {
-		fmt.Printf("[SKIP] %s: docker unavailable\n", svc)
+		fmt.Printf("[SKIP] %s: docker unavailable\n", DisplayName(svc))
 		return
 	}
 	file, err := r.composeFile()
 	if err != nil {
 		return
 	}
-	cmd := exec.Command("docker", "compose", "-f", file, "kill", svc)
+	cmd := exec.Command("docker", "compose", "-f", file, "kill", ComposeService(svc))
 	cmd.Dir = r.cfg.ProjectRoot
 	_ = cmd.Run()
-	fmt.Printf("[KILL] %s container killed\n", svc)
+	fmt.Printf("[KILL] %s container killed\n", DisplayName(svc))
 }
 
 // Restart stops then starts svc.
@@ -444,7 +443,7 @@ func (r *Runner) Restart(svc string, md mode.Mode) error {
 type Level struct {
 	Process bool // pid alive (containers: compose ps)
 	Port    bool // TCP connect
-	Health  bool // /healthz 200 (engine/api only)
+	Health  bool // /healthz 200 (core/service only)
 	RSSKB   int  // resident set size in kB (0 when unknown)
 }
 
@@ -460,10 +459,10 @@ func (r *Runner) Status() map[string]Level {
 func (r *Runner) probe(svc string) Level {
 	var lv Level
 	switch svc {
-	case Engine, API:
+	case Core, Service:
 		port := r.cfg.EnginePort
 		base := r.EngineURL()
-		if svc == API {
+		if svc == Service {
 			port = r.cfg.APIPort
 			base = r.APIURL()
 		}
@@ -475,7 +474,7 @@ func (r *Runner) probe(svc string) Level {
 	case DB:
 		lv.Process = containerUp("asagity_postgres")
 		lv.Port = process.PortOpen("127.0.0.1", dbPort(r.cfg), 500*time.Millisecond)
-	case Redis:
+	case CacheDB:
 		lv.Process = containerUp("asagity_redis")
 		lv.Port = process.PortOpen("127.0.0.1", "6379", 500*time.Millisecond)
 	}
