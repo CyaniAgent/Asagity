@@ -852,8 +852,8 @@ Existing concepts include:
 
 Relevant known error concepts include:
 
-* `ERR 12201` — initialization failure
-* `ERR 12202` — network timeout
+* `INIT_FAILED` — initialization failure
+* `NETWORK_TIMEOUT` — network timeout
 
 When adding errors:
 

@@ -6,6 +6,7 @@ import {
   NET_API_PREFIX,
   probeHealth,
 } from "@/lib/backend";
+import { ERROR_CODES } from "@/lib/constants";
 
 export type BackendStatus = "both" | "engine-only" | "api-only" | "offline";
 
@@ -41,13 +42,6 @@ interface SystemState {
   fetchHostInfo: () => Promise<void>;
   fetchHostInfoWithTimeout: () => Promise<void>;
 }
-
-export const ERROR_CODES = {
-  INIT_FAILED: "ERR 12201",
-  NETWORK_TIMEOUT: "ERR 12202",
-  CONNECTION_FAILED: "ERR 11500",
-  UNKNOWN: "ERR 9999",
-} as const;
 
 export const useSystemStore = create<SystemState>()((set, get) => ({
   isBackendOnline: true,

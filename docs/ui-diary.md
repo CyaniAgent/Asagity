@@ -192,8 +192,8 @@ initSequence: async () => {
 ```
 
 ### 13.4 错误代码系统
-- `ERR 12201`：初始化失败（`ERROR_CODE_INIT_FAILED`）
-- `ERR 12202`：网络超时（`ERROR_CODE_NETWORK_TIMEOUT`）
+- `INIT_FAILED`：初始化失败（`ERROR_CODE_INIT_FAILED`）
+- `NETWORK_TIMEOUT`：网络超时（`ERROR_CODE_NETWORK_TIMEOUT`）
 
 ---
 

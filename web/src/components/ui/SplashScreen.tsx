@@ -6,6 +6,7 @@ import { useSystemStore } from "@/stores/system";
 import { useInstanceStore } from "@/stores/instance";
 import { Icon } from "@/components/ui/Icon";
 import { useI18n } from "@/components/providers/I18nProvider";
+import { ERROR_CODES } from "@/lib/constants";
 import { pickSplashMessageKey } from "./splashConfig";
 
 /** 季节统一动效曲线（与 --ease-standard 一致）。 */
@@ -126,7 +127,7 @@ export function SplashScreen() {
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-bad/10 border border-bad/30 rounded-full mb-2">
                   <Icon name="error" className="text-bad" fontSize={14} />
                   <span className="text-[10px] font-black text-bad tracking-widest uppercase">
-                    {initErrorCode || "ERR 9999"}
+                    {initErrorCode || ERROR_CODES.UNKNOWN}
                   </span>
                 </div>
                 <p className="text-[11px] text-fgdim font-medium max-w-[240px] leading-relaxed">

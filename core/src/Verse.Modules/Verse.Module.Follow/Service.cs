@@ -6,9 +6,9 @@ namespace Verse.Module.Follow;
 public static class FollowErrors
 {
     public const string AlreadyFollowing = "ALREADY_FOLLOWING";
-    public const string FollowNotAllowed = "ERR 16611";
-    public const string CannotFollowSelf = "ERR 19101";
-    public const string FollowRequestNotFound = "ERR 28801";
+    public const string FollowNotAllowed = "FOLLOW_NOT_ALLOWED";
+    public const string CannotFollowSelf = "CANNOT_FOLLOW_SELF";
+    public const string FollowRequestNotFound = "FOLLOW_REQUEST_NOT_FOUND";
     public const string NotFollowing = "NOT_FOLLOWING";
     public const string Unauthorized = "UNAUTHORIZED";
     public const string InvalidId = "INVALID_ID";

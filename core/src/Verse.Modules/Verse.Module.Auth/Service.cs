@@ -5,8 +5,8 @@ namespace Verse.Module.Auth;
 /// <summary>Error codes ported from Go <c>auth/dto</c> constants and <c>auth/handler</c>.</summary>
 public static class AuthErrors
 {
-    public const string InvalidCredentials = "ERR 14101";
-    public const string InvalidRefreshToken = "ERR 14102";
+    public const string InvalidCredentials = "INVALID_CREDENTIALS";
+    public const string InvalidRefreshToken = "INVALID_REFRESH_TOKEN";
     public const string InvalidRequest = "INVALID_REQUEST";
     public const string RegistrationFailed = "REGISTRATION_FAILED";
     public const string LoginFailed = "LOGIN_FAILED";

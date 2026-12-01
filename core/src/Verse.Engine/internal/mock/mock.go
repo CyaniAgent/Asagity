@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	notedto "github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/module/note/dto"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/httpx"
 )
 
@@ -249,7 +250,7 @@ func (s *Server) handleCreateNote(w http.ResponseWriter, r *http.Request) {
 		Visibility string `json:"visibility"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Content) == "" {
-		httpx.WriteError(w, http.StatusBadRequest, "ERR 26110", "Invalid request body")
+		httpx.WriteError(w, http.StatusBadRequest, notedto.ErrInvalidContent, "Invalid request body")
 		return
 	}
 	if req.Type == "" {
@@ -284,7 +285,7 @@ func (s *Server) findNote(id string) (mockNote, bool) {
 func (s *Server) handleGetNote(w http.ResponseWriter, r *http.Request) {
 	n, ok := s.findNote(chi.URLParam(r, "id"))
 	if !ok {
-		httpx.WriteError(w, http.StatusNotFound, "ERR 17311", "Note not found")
+		httpx.WriteError(w, http.StatusNotFound, notedto.ErrNoteNotFound, "Note not found")
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, n)
@@ -296,7 +297,7 @@ func (s *Server) handleUpdateNote(w http.ResponseWriter, r *http.Request) {
 		Content string `json:"content"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Content) == "" {
-		httpx.WriteError(w, http.StatusBadRequest, "ERR 26110", "Invalid request body")
+		httpx.WriteError(w, http.StatusBadRequest, notedto.ErrInvalidContent, "Invalid request body")
 		return
 	}
 	s.mu.Lock()
@@ -308,7 +309,7 @@ func (s *Server) handleUpdateNote(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	httpx.WriteError(w, http.StatusNotFound, "ERR 17311", "Note not found")
+	httpx.WriteError(w, http.StatusNotFound, notedto.ErrNoteNotFound, "Note not found")
 }
 
 func (s *Server) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
@@ -322,7 +323,7 @@ func (s *Server) handleDeleteNote(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	httpx.WriteError(w, http.StatusNotFound, "ERR 17311", "Note not found")
+	httpx.WriteError(w, http.StatusNotFound, notedto.ErrNoteNotFound, "Note not found")
 }
 
 func (s *Server) handleTimeline(w http.ResponseWriter, _ *http.Request) {

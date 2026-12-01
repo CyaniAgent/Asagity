@@ -5,11 +5,11 @@ namespace Verse.Module.Note;
 /// <summary>Error codes ported from Go <c>note/dto</c> constants and <c>note/handler</c>.</summary>
 public static class NoteErrors
 {
-    public const string NoteNotFound = "ERR 17311";
-    public const string NoteDeleted = "ERR 21101";
-    public const string NoteForbidden = "ERR 20000";
-    public const string InvalidContent = "ERR 26110";
-    public const string InvalidPoll = "ERR 26120";
+    public const string NoteNotFound = "NOTE_NOT_FOUND";
+    public const string NoteDeleted = "NOTE_DELETED";
+    public const string NoteForbidden = "NOTE_FORBIDDEN";
+    public const string InvalidContent = "INVALID_CONTENT";
+    public const string InvalidPoll = "INVALID_POLL";
     public const string Unauthorized = "UNAUTHORIZED";
     public const string InvalidId = "INVALID_ID";
     public const string InvalidRequest = "INVALID_REQUEST";

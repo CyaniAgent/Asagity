@@ -54,9 +54,9 @@ Go 引擎不再提供任何形态的 `/api/auth/*`（含 databaseless mock）。
 | POST | `/api/auth/register` | 201 + AuthResponse | 400 `INVALID_REQUEST` / 409 `REGISTRATION_FAILED` | 带 email 时拒绝，须走验证流程 |
 | POST | `/api/auth/register/with-email` | 200 + `{challenge_id, expires_at}` | 400 `REGISTRATION_FAILED` | 返回验证码挑战，不发 token |
 | POST | `/api/auth/register/verify-email` | 200 + AuthResponse | 400 `VERIFICATION_FAILED` | 成功后写 Cookie |
-| POST | `/api/auth/login` | 200 + AuthResponse | 401 `LOGIN_FAILED`（`ERR 14101`） | identifier = pubid / email / username |
+| POST | `/api/auth/login` | 200 + AuthResponse | 401 `LOGIN_FAILED`（`INVALID_CREDENTIALS`） | identifier = pubid / email / username |
 | POST | `/api/auth/login/verify-email` | 200 + AuthResponse | 400 `VERIFICATION_FAILED` | 依赖设备请求头 |
-| POST | `/api/auth/refresh` | 200 + AuthResponse | 401 `REFRESH_FAILED`（`ERR 14102`） | Cookie 优先，body 兜底；轮换 |
+| POST | `/api/auth/refresh` | 200 + AuthResponse | 401 `REFRESH_FAILED`（`INVALID_REFRESH_TOKEN`） | Cookie 优先，body 兜底；轮换 |
 | POST | `/api/auth/logout` | 200 + `{status:"ok"}` | 401 `UNAUTHORIZED` | 需 Bearer；删 Cookie |
 | POST | `/api/auth/logout-all` | 200 + `{status:"ok"}` | 401 `UNAUTHORIZED` | 撤销该用户全部 refresh |
 | GET | `/api/auth/me` | 200 + UserResponse | 401 `UNAUTHORIZED` / 404 `USER_NOT_FOUND` | 需 Bearer |
@@ -85,9 +85,28 @@ Go 引擎不再提供任何形态的 `/api/auth/*`（含 databaseless mock）。
 
 ### 3.4 错误码表
 
-`ERR 14101`（凭据错误）、`ERR 14102`（refresh 无效）、`INVALID_REQUEST`、`REGISTRATION_FAILED`、
+`INVALID_CREDENTIALS`（凭据错误）、`INVALID_REFRESH_TOKEN`（refresh 无效）、`INVALID_REQUEST`、`REGISTRATION_FAILED`、
 `LOGIN_FAILED`、`REFRESH_FAILED`、`LOGOUT_FAILED`、`LOGOUT_ALL_FAILED`、`UNAUTHORIZED`、
 `USER_NOT_FOUND`、`VERIFICATION_FAILED`、`EMAIL_AUTH_NOT_IMPLEMENTED`。
+
+**历史数字码映射（已废弃，仅作存档）**：
+
+| 旧码 | 新语义码 | 域 |
+|---|---|---|
+| `ERR 14101` | `INVALID_CREDENTIALS` | Auth |
+| `ERR 14102` | `INVALID_REFRESH_TOKEN` | Auth |
+| `ERR 17311` | `NOTE_NOT_FOUND` | Note |
+| `ERR 21101` | `NOTE_DELETED` | Note |
+| `ERR 20000` | `NOTE_FORBIDDEN` | Note |
+| `ERR 26110` | `INVALID_CONTENT` | Note |
+| `ERR 26120` | `INVALID_POLL` | Note |
+| `ERR 16611` | `FOLLOW_NOT_ALLOWED` | Follow |
+| `ERR 19101` | `CANNOT_FOLLOW_SELF` | Follow |
+| `ERR 28801` | `FOLLOW_REQUEST_NOT_FOUND` | Follow |
+| `ERR 12201` | `INIT_FAILED` | 前端启动 |
+| `ERR 12202` | `NETWORK_TIMEOUT` | 前端启动 |
+| `ERR 11500` | `CONNECTION_FAILED` | 前端启动 |
+| `ERR 9999` | `UNKNOWN` | 前端启动 |
 
 > 注：.NET `EmailAuthNotImplemented.Error()` 当前返回 501。该端点迁移完成后此错误码必须消失。
 
@@ -111,6 +130,9 @@ logout、logout-all）指向 `:2050`（`web/src/lib/backend.ts`），Go `:2048` 
 一并把路径切到 :2050 并补齐实现，不能视为已切流完成。
 
 ## 5. 数据模型设计（EF Core ↔ 已删除的 GORM 模型）
+
+> ⚠️ 本节为**历史逐列映射存档**。现行数据模型以
+> [auth-data-model.md](./auth-data-model.md) 为准（四表、凭证隔离、family_id 列为 future plan）。
 
 `Verse.Module.Auth/Models.cs` 已有三个实体类，但**未注册进 `VerseDbContext`**，且
 `RefreshToken` 缺 `TokenHash`、`EmailChallenge` 缺 `CodeHash`——必须补齐后以显式
@@ -147,7 +169,7 @@ migration 建表（现状 `EnsureCreated` 不会改写已存在的库）。
 > Go 的 `SendLoginVerificationEmail` 是**未被调用的死代码**，`Login()` 直接签 token；
 > 因此这里不是照搬，而是补全设计。**待拍板**：是否强制新设备验证（影响前端体验）。
 
-1. 凭据校验成功（统一 `ERR 14101`，防枚举）。
+1. 凭据校验成功（统一 `INVALID_CREDENTIALS`，防枚举）。
 2. 若用户有邮箱且 `device_fingerprint` 不在信任设备表 → 建
    `login_new_device` challenge + 发信 → 返回挑战响应（建议 **202** +
    `LoginChallengeResponse`，需前端支持）。
