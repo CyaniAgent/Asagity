@@ -11,7 +11,7 @@ toolchain go1.26.11
 require (
 	github.com/blevesearch/bleve/v2 v2.6.4
 	github.com/glebarez/sqlite v1.11.0
-	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/hibiken/asynq v0.26.0
 	github.com/joho/godotenv v1.5.1
