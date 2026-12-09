@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:19.0-alpine3.24
+    image: ${POSTGRES_IMAGE:-postgres:19.0-alpine3.24}
     container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-asagity}
@@ -25,7 +25,7 @@ services:
       service: postgres
 
   valkey:
-    image: valkey:9.2.1-alpine
+    image: ${VALKEY_IMAGE:-valkey:9.2.1-alpine}
     container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_valkey
     environment:
       VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}

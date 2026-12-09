@@ -10,6 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 COMPOSE_FILE="${SCRIPT_DIR}/podman-compose.yaml"
 ENV_FILE="${PROJECT_ROOT}/.env"
+BUILD_ENV_FILE="${PROJECT_ROOT}/container/build.env"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -45,10 +46,19 @@ get_compose_cmd() {
 }
 
 load_env() {
+    # Root .env carries secrets and mirror overrides; build.env carries the
+    # single source of truth for image versions. Both must reach Compose's
+    # interpolation environment.
     if [[ -f "${ENV_FILE}" ]]; then
         info "Loading environment from ${ENV_FILE}"
         set -a
         source "${ENV_FILE}"
+        set +a
+    fi
+    if [[ -f "${BUILD_ENV_FILE}" ]]; then
+        info "Loading versions from ${BUILD_ENV_FILE}"
+        set -a
+        source "${BUILD_ENV_FILE}"
         set +a
     fi
 }

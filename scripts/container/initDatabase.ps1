@@ -26,7 +26,8 @@ function Write-Env {
         [string]$Tz, [string]$ServerPort, [string]$WebPort,
         [string]$DbHost, [string]$DbPort, [string]$DbUser, [string]$DbPassword, [string]$DbName,
         [string]$ValkeyHost, [string]$ValkeyPort, [string]$ValkeyPassword, [string]$ValkeyDb,
-        [string]$JwtSecret, [string]$DriveStoragePath
+        [string]$JwtSecret, [string]$DriveStoragePath,
+        [string]$CorsOrigins, [string]$WsOrigins
     )
 
     $content = @(
@@ -58,6 +59,10 @@ function Write-Env {
         "",
         "# Security",
         "JWT_SECRET=$JwtSecret",
+        "",
+        "# Production requires explicit origin whitelists",
+        "CORS_ALLOWED_ORIGINS=$CorsOrigins",
+        "WS_ALLOWED_ORIGINS=$WsOrigins",
         "",
         "# Storage",
         "DRIVE_STORAGE_PATH=$DriveStoragePath"
@@ -100,7 +105,10 @@ function Create-Database {
     $serverPort = '2048'
     $webPort = '2000'
     $tz = 'Asia/Shanghai'
-    $jwtSecret = 'asagity_secret_miku_39'
+    # Never ship a known secret: production config rejects weak values.
+    $jwtSecret = -join (1..32 | ForEach-Object { '{0:x2}' -f (Get-Random -Max 256) })
+    $corsOrigins = 'http://localhost:2000,http://127.0.0.1:2000'
+    $wsOrigins = $corsOrigins
     $driveStoragePath = '/app/storage/drive'
 
     Write-Host "Default configuration:" -ForegroundColor Yellow
@@ -132,18 +140,28 @@ function Create-Database {
         $driveStoragePath = Prompt-Value "Storage path" $driveStoragePath
     }
 
-    Write-Env $tz $serverPort $webPort $dbHost $dbPort $dbUser $dbPassword $dbName $valkeyHost $valkeyPort $valkeyPassword $valkeyDb $jwtSecret $driveStoragePath
+    Write-Env $tz $serverPort $webPort $dbHost $dbPort $dbUser $dbPassword $dbName $valkeyHost $valkeyPort $valkeyPassword $valkeyDb $jwtSecret $driveStoragePath $corsOrigins $wsOrigins
 
     Write-Host ""
     Write-Host "[OK] Configuration written to $envFile" -ForegroundColor Green
     Write-Host ""
 
+    # Compose interpolation reads the host environment, not the generated file.
+    $env:POSTGRES_PASSWORD = $dbPassword
+    $env:JWT_SECRET = $jwtSecret
+    $env:CORS_ALLOWED_ORIGINS = $corsOrigins
+    $env:WS_ALLOWED_ORIGINS = $wsOrigins
+
     Set-Location $composeDir
 
     if (Test-Path "docker-compose-only-db.yaml") {
+        Write-Host "Validating compose configuration..." -ForegroundColor Yellow
+        docker compose -f docker-compose-only-db.yaml config | Out-Null
         Write-Host "Starting PostgreSQL and Valkey containers..." -ForegroundColor Yellow
         docker compose -f docker-compose-only-db.yaml up -d
     } elseif (Test-Path "docker-compose.yaml") {
+        Write-Host "Validating compose configuration..." -ForegroundColor Yellow
+        docker compose config | Out-Null
         Write-Host "Starting with full stack..." -ForegroundColor Yellow
         docker compose up -d postgres valkey
     }

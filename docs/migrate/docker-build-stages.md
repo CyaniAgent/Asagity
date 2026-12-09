@@ -1,8 +1,9 @@
 # Docker 构建阶段拆分与并行化方案（Build Stages Migration）
 
-> 状态：**阶段拆分方案待实施；中国镜像源支持已实施**（2026-12-02）
+> 状态：**阶段拆分方案待实施；中国镜像源支持已实施；P0 构建阻断已修复**（2026-12-09）
 > 已实施：`scripts/network-reaching-check.sh`、Dockerfile 镜像参数、Compose build args、
-> `.env.example` 示例、`scripts/appmgr` 的 Valkey 命名修正。
+> `.env.example` 示例、versetool `runner.go` 的 Valkey 命名修正（`scripts/appmgr` 已弃用）；
+> `CGO_ENABLED=0`、`pnpm-workspace.yaml`、根 `.dockerignore`（进度见 `docs/roadmap/container-fix-progress.md`）。
 > 依据：当前 `container/docker/Dockerfile`、`core/src/Verse.slnx`、`web/package.json`、
 > `docs/architecture/tech-stack-audit.md`，以及 Docker / .NET / pnpm 官方文档（见 §2）
 > 目标：把现有 4 阶段构建拆成可单独 `--target`、可并行、缓存友好的阶段 DAG。
@@ -10,8 +11,8 @@
 > **事实更正（2026-12-09）**：正文多处称 `GOTOOLCHAIN=local` 用来「避免下载旧工具链」，
 > 这个理由不成立——Go 只在所需版本**高于**本地版本时才下载新工具链，镜像自带的
 > 1.27.4 不会去拉 `toolchain go1.26.11`。保留该变量无害，但不应据此推断存在下载风险。
-> 另：现有 Dockerfile 的 Go 构建阶段设 `CGO_ENABLED=1` 却未装 C 编译器，前端阶段也未复制
-> `pnpm-workspace.yaml`，二者均可能导致镜像构建失败（本轮发现，待修复）。
+> 另：Go 阶段 `CGO_ENABLED=1`、前端缺 `pnpm-workspace.yaml`、无 `.dockerignore` 三处阻断
+> 已按 F-01/F-02/F-03 修复（2026-12-09）。
 
 ---
 
@@ -27,7 +28,7 @@
 | 运行时环境 | `runtime` | ASP.NET Alpine + Nginx，只接收产物，不装构建工具 |
 
 当前状态：`Dockerfile` 只有 `builder-backend` / `builder-api` / `builder-frontend` / `runtime`
-四个阶段，且后端 Go 与 .NET 串行书写、无缓存挂载、无 `.dockerignore`。
+四个阶段，且后端 Go 与 .NET 串行书写、无缓存挂载；根 `.dockerignore` 已在 2026-12-09 补齐。
 
 ---
 
@@ -47,7 +48,11 @@
 * `Verse.Api.csproj:26-38` 通过 `ProjectReference` 引用全部 9 个模块 + Shared + Data —— **.NET 模块与 API 是同一次编译图，不是独立可部署二进制**。
 * `core/src/Verse.Engine/go.mod:3,9` 钉 `go 1.26.1` + `toolchain go1.26.11`；镜像已升到 1.27.4，需用 `GOTOOLCHAIN=local` 避免运行时再下载旧工具链。
 * `web/package.json:8` 的 `build` = `tsc --noEmit && node scripts/buildx.mjs build`；`:16-17` 还有 `theme:palette` / `theme:build`，主题 CSS 已提交在 `web/src/theme/yukinoshita-glacier/dist/`。
-* 仓库根目录**没有 `.dockerignore`**，`web/node_modules`、`web/dist`、`.git` 都会进构建上下文。
+* 仓库根目录 `.dockerignore` 已补齐（2026-12-09），排除 `.git`、`**/node_modules`、`**/obj`、
+  `**/bin`、`web/dist`；注意不能用 `**/dist`，源码内 `web/src/theme/.../dist/` 被主入口直接 import。
+* 镜像版本统一到 `container/build.env`（2026-12-09，方案 A）：Docker/Podman 通过 `--env-file`
+  读取；Dockerfile 的 `ARG` 默认值与 Compose 的 `${...:-默认}` 只是文件缺失时的兜底，
+  不再是日常改版本的地方。镜像站覆盖仍来自根 `.env`（`network-reaching-check.sh --print-env`）。
 
 ---
 
@@ -147,7 +152,7 @@ WORKDIR /src/engine
 RUN --mount=type=bind,source=core/src/Verse.Engine,target=/src/engine \
     --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    GOTOOLCHAIN=local CGO_ENABLED=1 GOOS=linux \
+    GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux \
     go build -o /out/verse-engine ./cmd/verse-engine
 ```
 
@@ -338,11 +343,10 @@ docker buildx build --target runtime -t asagity:local \
    若未来要真正独立，需要类似 AABP/AAP 的插件加载机制，超出本方案范围。
 3. **R2R / RID**：`PublishReadyToRunComposite=true` 在 Alpine(musl) 上需要验证 RID；
    不指定可能静默关闭预编译。
-4. **CGO 与多架构**：`engine-builder` 现在 `CGO_ENABLED=1`；`go.mod` 同时含纯 Go
-   sqlite（modernc/glebarez）与 `mattn/go-sqlite3`（indirect）。多架构构建需确认是否可改
-   `CGO_ENABLED=0`，否则要配交叉编译器和 `--platform=$BUILDPLATFORM`。
-5. **`.dockerignore` 缺失**：当前会把 `node_modules`、`dist`、`.git` 送进上下文；
-   新增时注意不要误伤 `web/src/theme/.../dist/` 这个已提交的源码产物。
+4. **CGO 与多架构**：已改 `CGO_ENABLED=0` 并在本地 `go build ./...` 验证；纯 Go sqlite
+   （modernc/glebarez）可正常工作，多架构不再需要交叉编译器。
+5. **`.dockerignore`**：已补齐，使用精确 `web/dist` 而非 `**/dist`，避免误伤
+   `web/src/theme/.../dist/` 这个被主入口 import 的已提交产物。
 6. **主题生成竞态**：`pnpm theme:build` 写入源码树，若与 typecheck/build 并行会冲突；
    默认链应串行，或让每个阶段使用独立源码副本。
 7. **测试阶段不进默认链**：`engine-test` / `interface-test` 仅在显式 `--target` 时运行；

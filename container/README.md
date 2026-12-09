@@ -27,7 +27,7 @@ container/
 # 必填：JWT_SECRET（>=32 字节）与 POSTGRES_PASSWORD；生产还需 CORS_ALLOWED_ORIGINS
 export JWT_SECRET="$(openssl rand -hex 32)"
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-docker compose -f container/docker/docker-compose.yaml up -d
+docker compose --env-file container/build.env --env-file .env -f container/docker/docker-compose.yaml up -d --build
 
 # 危险：down -v 会删除命名卷中的数据库与云盘数据，确认备份后再执行
 docker compose -f container/docker/docker-compose.yaml down -v
@@ -36,15 +36,33 @@ docker compose -f container/docker/docker-compose.yaml down -v
 ### Podman（Linux 推荐）
 
 ```bash
-cd container/podman && ./start.sh          # 读取项目根 .env 后启动
-# 或手动：
-podman compose -f container/podman/podman-compose.yaml up -d
+cd container/podman && ./start.sh          # 读取项目根 .env 与 container/build.env 后启动
+# 或手动（先 source 两个 env 文件，Compose 插值才能看到版本与密钥）：
+set -a && . container/build.env && . .env && set +a
+podman compose -f container/podman/podman-compose.yaml up -d --build
 
 cd container/podman && ./stop.sh --volumes
 ```
 
-仅需要数据库时改用 `*-only-db.yaml`（启动脚本 `scripts/container/*`、`scripts/appmgr`、
-`verse doctor` 自愈路径会用到）。
+仅需要数据库时改用 `*-only-db.yaml`（启动脚本 `scripts/container/*`、`versetool db/cache-db`、
+`verse doctor` 自愈路径会用到）。`scripts/appmgr` 已弃用，勿再引用。
+
+## 版本统一（`container/build.env`）
+
+所有镜像版本只在 `container/build.env` 定义一次,Docker 与 Podman 通过 `--env-file`
+(或先 `source`)读取;Compose 里的 `${...:-默认值}` 与 Dockerfile 的 `ARG` 默认值只是
+文件缺失时的兜底,不要再作为日常改版本的地方。
+
+| 变量 | 用途 |
+|---|---|
+| `GO_BASE_IMAGE` / `NODE_BASE_IMAGE` | Go / Node 构建阶段基础镜像 |
+| `DOTNET_SDK_IMAGE` / `DOTNET_ASPNET_IMAGE` | .NET 构建与运行时镜像 |
+| `POSTGRES_IMAGE` / `VALKEY_IMAGE` | 运行时数据库与缓存镜像 |
+
+> 镜像站开关(`GOPROXY` / `NPM_REGISTRY` / `ALPINE_MIRROR` / `*_BASE_IMAGE` 的加速前缀)
+> 属于环境配置,放根目录 `.env`,由 `scripts/network-reaching-check.sh --print-env` 生成,
+> 不要写进 `build.env`。上面的命令把 `build.env` 放前面、`.env` 放后面,因此根 `.env` 中的
+> 镜像站值会覆盖 `build.env` 的同名版本值(这正是期望行为)。
 
 ## 服务与端口
 
@@ -106,7 +124,7 @@ docker buildx build "${ARGS[@]}" -t asagity:local .
 
 # 写入 .env 后走 compose
 scripts/network-reaching-check.sh --print-env >> .env
-docker compose -f container/docker/docker-compose.yaml build asagity
+docker compose --env-file container/build.env --env-file .env -f container/docker/docker-compose.yaml build asagity
 ```
 
 | 变量 | 官方默认 | 中国镜像 |

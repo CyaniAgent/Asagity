@@ -66,7 +66,7 @@ cp .env.example .env
 
 **Docker:**
 ```bash
-docker compose -f container/docker/docker-compose.yaml up -d
+docker compose --env-file container/build.env --env-file .env -f container/docker/docker-compose.yaml up -d --build
 ```
 
 **Podman:**
@@ -74,8 +74,9 @@ docker compose -f container/docker/docker-compose.yaml up -d
 # 使用启动脚本
 cd container/podman && ./start.sh
 
-# 或手动启动
-podman compose -f container/podman/podman-compose.yaml up -d
+# 或手动启动（先加载版本与密钥，供 Compose 插值使用）
+set -a && . container/build.env && . .env && set +a
+podman compose -f container/podman/podman-compose.yaml up -d --build
 ```
 
 ### 2. 启动服务端 (Core)

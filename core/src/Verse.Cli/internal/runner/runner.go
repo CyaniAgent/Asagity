@@ -337,13 +337,44 @@ func (r *Runner) composeFile() (string, error) {
 	return "", fmt.Errorf("no docker compose file found under container/docker")
 }
 
+// composeProjectName mirrors the ASAGITY_COMPOSE_PREFIX used by compose files
+// for explicit container_name and volume names.
+func (r *Runner) composeProjectName() string {
+	prefix := strings.TrimSpace(r.cfg.Env["ASAGITY_COMPOSE_PREFIX"])
+	if prefix == "" {
+		prefix = "asagity"
+	}
+	return prefix
+}
+
+// composeEnv merges the host environment with the values resolved from root
+// .env and container/build.env, so Compose interpolation sees secrets, mirror
+// overrides and pinned versions without requiring an external --env-file.
+func (r *Runner) composeEnv() []string {
+	merged := map[string]string{}
+	for _, entry := range os.Environ() {
+		if i := strings.IndexByte(entry, '='); i > 0 {
+			merged[entry[:i]] = entry[i+1:]
+		}
+	}
+	for key, value := range r.cfg.Env {
+		merged[key] = value
+	}
+	out := make([]string, 0, len(merged))
+	for key, value := range merged {
+		out = append(out, key+"="+value)
+	}
+	return out
+}
+
 func (r *Runner) composeUp(svc string) error {
 	file, err := r.composeFile()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("docker", "compose", "-f", file, "up", "-d", svc)
+	cmd := exec.Command("docker", "compose", "-p", r.composeProjectName(), "-f", file, "up", "-d", svc)
 	cmd.Dir = r.cfg.ProjectRoot
+	cmd.Env = r.composeEnv()
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("docker compose up %s: %v\n%s", svc, err, out)
 	}
@@ -360,8 +391,9 @@ func (r *Runner) composeStop(svc string) {
 	if err != nil {
 		return
 	}
-	cmd := exec.Command("docker", "compose", "-f", file, "stop", ComposeService(svc))
+	cmd := exec.Command("docker", "compose", "-p", r.composeProjectName(), "-f", file, "stop", ComposeService(svc))
 	cmd.Dir = r.cfg.ProjectRoot
+	cmd.Env = r.composeEnv()
 	_ = cmd.Run()
 	fmt.Printf("[STOP] %s container stopped\n", DisplayName(svc))
 }
@@ -426,8 +458,9 @@ func (r *Runner) composeKill(svc string) {
 	if err != nil {
 		return
 	}
-	cmd := exec.Command("docker", "compose", "-f", file, "kill", ComposeService(svc))
+	cmd := exec.Command("docker", "compose", "-p", r.composeProjectName(), "-f", file, "kill", ComposeService(svc))
 	cmd.Dir = r.cfg.ProjectRoot
+	cmd.Env = r.composeEnv()
 	_ = cmd.Run()
 	fmt.Printf("[KILL] %s container killed\n", DisplayName(svc))
 }
@@ -472,10 +505,10 @@ func (r *Runner) probe(svc string) Level {
 		lv.Port = process.PortOpen("127.0.0.1", port, 500*time.Millisecond)
 		lv.Health = process.HealthOK(base+"/healthz", 3*time.Second)
 	case DB:
-		lv.Process = containerUp("asagity_postgres")
+		lv.Process = containerUp(r.containerName("postgres"))
 		lv.Port = process.PortOpen("127.0.0.1", dbPort(r.cfg), 500*time.Millisecond)
 	case CacheDB:
-		lv.Process = containerUp("asagity_valkey")
+		lv.Process = containerUp(r.containerName("valkey"))
 		lv.Port = process.PortOpen("127.0.0.1", "6379", 500*time.Millisecond)
 	}
 	return lv
@@ -486,6 +519,16 @@ func dbPort(cfg *config.Config) string {
 		return p
 	}
 	return "5432"
+}
+
+// containerName resolves the compose-derived container name. Compose files use
+// explicit container_name values based on ASAGITY_COMPOSE_PREFIX.
+func (r *Runner) containerName(service string) string {
+	prefix := strings.TrimSpace(r.cfg.Env["ASAGITY_COMPOSE_PREFIX"])
+	if prefix == "" {
+		prefix = "asagity"
+	}
+	return prefix + "_" + service
 }
 
 func containerUp(name string) bool {

@@ -42,6 +42,8 @@ write_env() {
   local valkey_db="${12}"
   local jwt_secret="${13}"
   local drive_storage_path="${14}"
+  local cors_origins="${15}"
+  local ws_origins="${16}"
 
   cat > "${ENV_FILE}" <<EOF
 # Asagity Configuration
@@ -72,6 +74,10 @@ VALKEY_PORT=${valkey_port}
 
 # Security
 JWT_SECRET=${jwt_secret}
+
+# Production requires explicit origin whitelists
+CORS_ALLOWED_ORIGINS=${cors_origins}
+WS_ALLOWED_ORIGINS=${ws_origins}
 
 # Storage
 DRIVE_STORAGE_PATH=${drive_storage_path}
@@ -122,7 +128,10 @@ create_database() {
   server_port="2048"
   web_port="2000"
   tz="Asia/Shanghai"
-  jwt_secret="asagity_secret_miku_39"
+  # Never ship a known secret: production config rejects weak values.
+  jwt_secret="$(openssl rand -hex 32 2>/dev/null || (head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'))"
+  cors_origins="http://localhost:2000,http://127.0.0.1:2000"
+  ws_origins="${cors_origins}"
   drive_storage_path="/app/storage/drive"
 
   echo "Default configuration:"
@@ -154,18 +163,28 @@ create_database() {
   write_env "${tz}" "${server_port}" "${web_port}" \
             "${db_host}" "${db_port}" "${db_user}" "${db_password}" "${db_name}" \
             "${valkey_host}" "${valkey_port}" "${valkey_password}" "${valkey_db}" \
-            "${jwt_secret}" "${drive_storage_path}"
+            "${jwt_secret}" "${drive_storage_path}" "${cors_origins}" "${ws_origins}"
 
   echo
   echo_ok "Configuration written to ${ENV_FILE}"
   echo
 
+  # Compose interpolation reads the host environment, not the generated file.
+  export POSTGRES_PASSWORD="${db_password}"
+  export JWT_SECRET="${jwt_secret}"
+  export CORS_ALLOWED_ORIGINS="${cors_origins}"
+  export WS_ALLOWED_ORIGINS="${ws_origins}"
+
   cd "${COMPOSE_DIR}"
 
   if [[ -f "docker-compose-only-db.yaml" ]]; then
+    echo_info "Validating compose configuration..."
+    docker compose -f docker-compose-only-db.yaml config >/dev/null
     echo_info "Starting PostgreSQL and Valkey containers..."
     docker compose -f docker-compose-only-db.yaml up -d
   elif [[ -f "docker-compose.yaml" ]]; then
+    echo_info "Validating compose configuration..."
+    docker compose config >/dev/null
     echo_info "Starting with full stack..."
     docker compose up -d postgres valkey
   fi

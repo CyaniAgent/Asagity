@@ -1,0 +1,19 @@
+# Keep the build context small and avoid host-native binaries leaking into
+# Linux images (notably esbuild / rollup / swc under node_modules).
+.git
+.github
+**/node_modules
+**/.pnpm-store
+**/obj
+**/bin
+web/dist
+web/playwright-report
+web/test-results
+**/coverage
+*.log
+*.db
+.DS_Store
+
+# NOTE: do not use a broad `**/dist` rule here. The committed theme output at
+# web/src/theme/yukinoshita-glacier/dist/ is imported by web/src/main.tsx and
+# must remain in the build context.

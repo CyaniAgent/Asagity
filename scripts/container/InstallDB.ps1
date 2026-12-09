@@ -112,7 +112,7 @@ function Install-Podman {
                 -e POSTGRES_DB="$dbName" `
                 -p "${dbPort}:5432" `
                 -v asagity_postgres_data:/var/lib/postgresql/data `
-                postgres:18.3-alpine3.23
+                postgres:19.0-alpine3.24
 
             $valkeyArgs = "valkey-server --appendonly yes"
             if (-not [string]::IsNullOrWhiteSpace($valkeyPassword)) {

@@ -4,7 +4,7 @@
 
 services:
   postgres:
-    image: docker.io/library/postgres:19.0-alpine3.24
+    image: ${POSTGRES_IMAGE:-docker.io/library/postgres:19.0-alpine3.24}
     container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_postgres
     env_file:
       - ./podman.env
@@ -33,7 +33,7 @@ services:
       service: postgres
 
   valkey:
-    image: docker.io/library/valkey:9.2.1-alpine
+    image: ${VALKEY_IMAGE:-docker.io/library/valkey:9.2.1-alpine}
     container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_valkey
     env_file:
       - ./podman.env
@@ -63,7 +63,7 @@ services:
     build:
       context: ../../
       dockerfile: container/docker/Dockerfile
-      # Optional China mirror overrides; same args as Docker Compose.
+      # Version defaults come from container/build.env; same args as Docker Compose.
       args:
         MIRROR: ${MIRROR:-official}
         GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}

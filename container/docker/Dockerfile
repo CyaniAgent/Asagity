@@ -22,7 +22,8 @@ ARG DOTNET_ASPNET_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0-alpine
 # ===============================================
 # Stage 1: Build Backend (Go Verse Engine :2048)
 # ===============================================
-# Go 1.27.4 (latest stable, 2026-11-10)
+# Go 1.27.4 (latest stable, 2026-11-10). All dependencies are pure Go
+# (modernc/glebarez sqlite), so CGO is disabled and no C compiler is needed.
 FROM ${GO_BASE_IMAGE} AS builder-backend
 
 ARG ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine
@@ -39,7 +40,7 @@ COPY core/src/Verse.Engine/go.mod core/src/Verse.Engine/go.sum ./
 RUN go mod download
 
 COPY core/src/Verse.Engine/ ./
-RUN CGO_ENABLED=1 GOOS=linux go build -o /out/verse-engine ./cmd/verse-engine
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/verse-engine ./cmd/verse-engine
 
 # ===============================================
 # Stage 2: Build Service Modules (.NET :2050)
@@ -75,7 +76,10 @@ ENV npm_config_registry=${NPM_REGISTRY}
 
 RUN corepack enable && corepack prepare pnpm@latest --activate
 
-COPY web/package.json web/pnpm-lock.yaml ./
+# pnpm-workspace.yaml carries allowBuilds (esbuild / @swc/core / sharp /
+# @parcel/watcher); it must be present before install or pnpm 10+ blocks
+# dependency build scripts and vite ends up without its native binary.
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY web/ ./

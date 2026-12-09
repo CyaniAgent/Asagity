@@ -28,6 +28,11 @@
 > 命名规范：**向服务下达动作（start/stop/restart/destroy/logs/dev build）一律用简称**，
 > 状态表、日志前缀、进度文案等用户可见输出一律用全称。旧名 `engine` / `api` /
 > `redis` 作为兼容别名保留，但不是首选写法（见 `internal/runner/service.go`）。
+>
+> **容器前缀**：`ASAGITY_COMPOSE_PREFIX`（默认 `asagity`）决定容器名与命名卷前缀。
+> `start/stop/kill db|cache-db` 会向 `docker compose` 传 `-p <prefix>`，状态探测也从同一前缀
+> 推导容器名；`config.Load()` 会合并根 `.env` 与 `container/build.env`，因此镜像版本与密钥
+> 无需额外 `--env-file` 即可参与 Compose 插值。
 
 运行模式：`prod`（production，全四服务）/ `dev`（lite，core + service + SQLite）/
 `dbless`（仅 core）。

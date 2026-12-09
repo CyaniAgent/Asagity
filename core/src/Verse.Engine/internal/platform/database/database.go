@@ -311,6 +311,16 @@ func composeServiceNames() []string {
 	return []string{"postgres", "valkey"}
 }
 
+// composeProjectName mirrors the ASAGITY_COMPOSE_PREFIX used by compose files
+// for container and volume names, so self-healing starts resources under the
+// same project rather than the compose file's directory name.
+func composeProjectName() string {
+	if raw := strings.TrimSpace(os.Getenv("ASAGITY_COMPOSE_PREFIX")); raw != "" {
+		return raw
+	}
+	return "asagity"
+}
+
 func runComposeUp(projectRoot string, baseCommand []string) error {
 	if len(baseCommand) == 0 {
 		return errors.New("compose command is empty")
@@ -321,13 +331,16 @@ func runComposeUp(projectRoot string, baseCommand []string) error {
 		return fmt.Errorf("unsupported compose command: %q", baseCommand[0])
 	}
 	args := append([]string{}, baseCommand[1:]...)
-	args = append(args, "up", "-d")
+	args = append(args, "-p", composeProjectName(), "up", "-d")
 	args = append(args, composeServiceNames()...)
 
+	// The compose files live under <repo>/container/docker, not the project
+	// root returned by findProjectRoot; running there avoids "no configuration
+	// file provided".
 	// #nosec G204 -- executable is restricted to the allowlist above; args come
-	// from fixed literals or an explicitly configured environment variable.
+	// from fixed literals or explicitly configured environment variables.
 	cmd := exec.Command(baseCommand[0], args...)
-	cmd.Dir = projectRoot
+	cmd.Dir = filepath.Join(projectRoot, "container", "docker")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("failed to start PostgreSQL/Valkey with docker compose: %w: %s", err, strings.TrimSpace(string(output)))

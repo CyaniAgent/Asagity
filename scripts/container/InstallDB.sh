@@ -101,7 +101,7 @@ install_podman() {
         -e POSTGRES_DB="${db_name}" \
         -p "${db_port}:5432" \
         -v asagity_postgres_data:/var/lib/postgresql/data \
-        postgres:18.3-alpine3.23
+        postgres:19.0-alpine3.24
       
       if [[ -n "${valkey_password}" ]]; then
         valkey_args="valkey-server --requirepass '${valkey_password}' --appendonly yes"

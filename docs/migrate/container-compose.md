@@ -68,7 +68,7 @@ docker build -f container/docker/Dockerfile    ⏳ 后台执行中（完成后�
 
 ---
 
-## 1.6 镜像版本锁定（2026-12-01 核对）
+## 1.6 镜像版本锁定（2026-12-01 核对；2026-12-09 起以 `container/build.env` 为唯一源）
 
 | 组件 | 旧值 | 新值 | 来源 |
 |---|---|---|---|
@@ -243,7 +243,7 @@ Docker 的 `redis` 服务（`:26-43`）没有 `env_file` 也没有 `environment`
 
 * `ASAGITY_COMPOSE_PREFIX` 决定容器名/卷名前缀，默认 `asagity`。没有复用 Compose 自带的
   `COMPOSE_PROJECT_NAME`，因为它会被自动设为 compose 文件所在目录名（`docker` / `podman`），
-  会把容器变成 `docker_*` 并破坏 `scripts/appmgr` / `runner.go` 的探测。
+  会把容器变成 `docker_*` 并破坏 versetool `runner.go` 的探测。
 * `ASAGITY_COMPOSE_SERVICES`（空格分隔，默认 `postgres valkey`）让 Go 自愈路径不再写死服务名。
 * `start.sh` 现在 `wait "$NGINX_PID"`，配合 `init: true` 实现信号转发与进程回收。
 * 未引入 `--health-cmd` 重启策略：`restart: unless-stopped` 仅处理容器退出，
@@ -299,14 +299,14 @@ docker compose -f container/docker/docker-compose.yaml exec postgres \
 
 ## 8. 已知缺陷（2026-12-09 评审发现，待修复）
 
-以下为已确认的功能性问题，本轮仅记录、不修改代码：
+以下为已确认的功能性问题；F-01～F-08 已按 `docs/roadmap/container-fix-progress.md` 修复并标记，第 9 项次要问题仍待处理：
 
-1. `container/docker/Dockerfile` Go 构建阶段 `CGO_ENABLED=1` 但未安装 C 编译器（alpine 基础镜像只有 `git make`），`runtime/cgo` 会编译失败；依赖均为纯 Go（modernc/glebarez sqlite），应改 `CGO_ENABLED=0` 或安装 `build-base musl-dev`。
-2. 前端构建阶段只复制 `package.json` + `pnpm-lock.yaml`，漏了 `pnpm-workspace.yaml`（含 `allowBuilds`：esbuild / @swc/core / sharp / @parcel/watcher），pnpm 10+ 会拦截依赖构建脚本，导致 esbuild 缺失、`pnpm build` 失败。
-3. 仓库无 `.dockerignore`，`COPY web/ ./` 会把宿主机 `node_modules` / `dist` 覆盖进镜像；`core/src/` 的 `obj/bin` 同理，且构建上下文携带 `.git`。
-4. `database.go` 的 Compose 自愈路径在仓库根目录执行 `docker compose up -d postgres valkey`，但 compose 文件位于 `container/docker/`，根目录无配置文件，必然失败。
-5. `initDatabase.sh` / `.ps1`、`InstallDB.sh` / `.ps1` 生成的 `.env` 使用弱 `JWT_SECRET`（生产模式被 `config.go` 拒绝）且缺 `CORS_ALLOWED_ORIGINS`；脚本在 `container/docker/` 运行 compose 时未导出 `POSTGRES_PASSWORD`（compose 用 `:?` 强校验），"Ready to start" 提示不可信。
-6. `README.md` / `README_CN.md` 的快速起步 `cp .env.example .env && docker compose -f container/docker/docker-compose.yaml up -d` 不会读取根目录 `.env`（Compose 的 `-f` 改变搜索路径），且 `.env.example` 中 `POSTGRES_PASSWORD` 为空。
-7. `scripts/appmgr/appmgr.go` 与 `runner/runner.go` 硬编码容器名（`postgres` / `asagity_valkey`），`ASAGITY_COMPOSE_PREFIX` 自定义后 stop/logs/status 全部失效。
-8. `InstallDB.sh` / `.ps1` 的 Podman 回退使用 `postgres:18.3-alpine3.23`，与四份 compose 及文档的 `postgres:19.0-alpine3.24` 不一致。
+1. ✅ 已修（见 `docs/roadmap/container-fix-progress.md`）：`container/docker/Dockerfile` Go 构建阶段原为 `CGO_ENABLED=1` 但未安装 C 编译器；依赖均为纯 Go（modernc/glebarez sqlite），现改为 `CGO_ENABLED=0`。
+2. ✅ 已修（见 `docs/roadmap/container-fix-progress.md`）：前端构建阶段现同时复制 `pnpm-workspace.yaml`（含 `allowBuilds`：esbuild / @swc/core / sharp / @parcel/watcher），避免 pnpm 10+ 拦截依赖构建脚本。
+3. ✅ 已修（见 `docs/roadmap/container-fix-progress.md`）：新增根 `.dockerignore`，排除 `.git` / `node_modules` / `obj` / `bin` / `web/dist`；用精确 `web/dist` 而非 `**/dist`，保留源码内已提交的 theme dist。
+4. ✅ 已修（见 `docs/roadmap/container-fix-progress.md`）：`runComposeUp` 的 `cmd.Dir` 改为 `<root>/container/docker` 并带 `-p ${ASAGITY_COMPOSE_PREFIX:-asagity}`。
+5. ✅ 已修：初始化脚本生成随机 32 字节 JWT，写入 CORS/WS 白名单，导出 `POSTGRES_PASSWORD` 并在 compose 前做 `config` 校验。
+6. ✅ 已修：中英文 README 与 `container/README.md` 的 compose 命令均加 `--env-file container/build.env --env-file .env`，Podman 手动路径先 source 两个 env。
+7. ✅ 已修：versetool 用 `containerName()` / `composeProjectName()` / `composeEnv()` 统一前缀，不再硬编码容器名（`scripts/appmgr` 已弃用，不计入）。
+8. ✅ 已修：`InstallDB.sh` / `.ps1` 的 Podman 回退镜像统一为 `postgres:19.0-alpine3.24`。
 9. 次要：`VALKEY_DB` 被写入 `.env.example` 与初始化脚本但 `config.go` 未读取（硬编码 0）；`.env.example` 的 `JWT_SECRET` 占位值 35 字节可通过生产校验但仍属公开占位；Dockerfile 健康检查只探 Go `:2048/healthz`，.NET 崩溃后容器仍 healthy；`start.sh` 的 `export $(cat …|xargs)` 对含空格的值不可靠。

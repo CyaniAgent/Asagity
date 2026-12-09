@@ -67,7 +67,7 @@ cp .env.example .env
 
 **For Docker:**
 ```bash
-docker compose -f container/docker/docker-compose.yaml up -d
+docker compose --env-file container/build.env --env-file .env -f container/docker/docker-compose.yaml up -d --build
 ```
 
 **For Podman:**
@@ -75,8 +75,9 @@ docker compose -f container/docker/docker-compose.yaml up -d
 # Start services
 cd container/podman && ./start.sh
 
-# Or manually
-podman compose -f container/podman/podman-compose.yaml up -d
+# Or manually (source both env files so Compose interpolation sees versions + secrets)
+set -a && . container/build.env && . .env && set +a
+podman compose -f container/podman/podman-compose.yaml up -d --build
 ```
 
 ### 2. Start the Server (Core)
