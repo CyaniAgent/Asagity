@@ -17,9 +17,10 @@ public static class AuthModule
 
     public static void AddServices(IServiceCollection services)
     {
-        // Single-replica by default; swap IRefreshTokenStore for a distributed
-        // implementation when running more than one API instance.
-        services.AddSingleton<IRefreshTokenStore, InMemoryRefreshTokenStore>();
+        // EF-backed, multi-replica-safe sessions; single-replica in-memory store
+        // remains available for unit tests that construct AuthService directly.
+        services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
+        services.AddSingleton<IVerificationMailSender, SmtpVerificationMailSender>();
         services.AddSingleton<JwtTokenIssuer>();
         services.AddScoped<IAuthService, AuthService>();
     }
@@ -71,9 +72,17 @@ public static class AuthModule
                 return Fail(400, AuthErrors.InvalidRequest, "Invalid request body");
             try
             {
-                var res = await svc.LoginAsync(req, ct);
+                // Device headers are optional: absent → legacy direct login;
+                // present but untrusted → 202 challenge instead of a token.
+                var res = await svc.LoginWithDeviceAsync(req,
+                    http.Request.Headers["X-Device-Fingerprint"].ToString(),
+                    http.Request.Headers["X-Device-Name"].ToString(), ct);
                 SetRefreshCookie(http, res.RefreshToken);
                 return ApiResults.Ok(res);
+            }
+            catch (LoginChallengeException ex)
+            {
+                return ApiResults.Raw(StatusCodes.Status202Accepted, ex.Challenge);
             }
             catch (ModuleException ex) { return ApiResults.From(ex); }
             catch (Exception ex) { return Fail(401, AuthErrors.LoginFailed, ex.Message); }
@@ -153,6 +162,20 @@ public static class AuthModule
             }
             catch (ModuleException ex) { return ApiResults.From(ex); }
             catch (Exception ex) { return Fail(404, AuthErrors.UserNotFound, ex.Message); }
+        });
+
+        group.MapGet("/devices", async (IAuthService svc, HttpContext http, CancellationToken ct) =>
+        {
+            var user = CurrentUser.From(http);
+            if (user is null)
+                return Fail(401, AuthErrors.Unauthorized, "User not authenticated");
+            try
+            {
+                var devices = await svc.ListDevicesAsync(user.UserId, ct);
+                return ApiResults.Ok(new DeviceListResponse(devices));
+            }
+            catch (ModuleException ex) { return ApiResults.From(ex); }
+            catch (Exception ex) { return Fail(500, AuthErrors.InvalidRequest, ex.Message); }
         });
     }
 

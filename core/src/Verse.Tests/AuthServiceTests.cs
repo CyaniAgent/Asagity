@@ -14,7 +14,9 @@ using UserEntity = Verse.Data.Entities.User;
 
 namespace Verse.Tests;
 
-/// <summary>End-to-end tests for the .NET username/password auth flow.</summary>
+/// <summary>Tests for the .NET auth flows: username/password, email verification,
+/// device listing and refresh rotation. Known coverage gaps are recorded in
+/// docs/migrate/auth-to-dotnet.md §8.</summary>
 public sealed class AuthServiceTests : IDisposable
 {
     private const string Secret = "auth-tests-secret";
@@ -47,6 +49,25 @@ public sealed class AuthServiceTests : IDisposable
     {
         _db.Dispose();
         _keepAlive.Dispose();
+    }
+
+    private sealed class RecordingMailSender : IVerificationMailSender
+    {
+        public bool IsEnabled => true;
+        public List<(string Email, string Code, string Purpose)> Sent { get; } = [];
+        public string LastCode => Sent[^1].Code;
+
+        public Task SendAsync(string email, string code, string purpose, CancellationToken ct = default)
+        {
+            Sent.Add((email, code, purpose));
+            return Task.CompletedTask;
+        }
+    }
+
+    private (AuthService Service, RecordingMailSender Mail) NewMailService()
+    {
+        var mail = new RecordingMailSender();
+        return (new AuthService(_db, _tokens, _issuer, NullLogger<AuthService>.Instance, mail), mail);
     }
 
     private static RegisterRequest Register(string username = "alice", string password = "correct-horse") =>
@@ -235,12 +256,126 @@ public sealed class AuthServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task EmailChallengeFlowsAreExplicitlyNotImplemented()
+    public async Task RegisterWithEmailSeparatesCodeHashFromPasswordMaterial()
     {
-        var ex = await Assert.ThrowsAsync<ModuleException>(() =>
-            _service.RegisterWithEmailAsync(new RegisterWithEmailRequest("alice", "a@example.com", "correct-horse")));
+        var (service, mail) = NewMailService();
 
-        Assert.Equal(StatusCodes.Status501NotImplemented, ex.StatusCode);
-        Assert.Equal(AuthErrors.EmailAuthNotImplemented, ex.Code);
+        var sent = await service.RegisterWithEmailAsync(
+            new RegisterWithEmailRequest("alice", " A@Example.com ", "correct-horse"));
+
+        var challenge = await _db.AuthEmailChallenges.SingleAsync();
+        var intent = await _db.AuthRegistrationIntents.SingleAsync();
+        Assert.Equal(sent.ChallengeId, challenge.Id);
+        Assert.Equal("register_with_email", challenge.Purpose);
+        Assert.Equal("a@example.com", challenge.Email);
+        Assert.NotEmpty(challenge.CodeHash);
+        Assert.Equal(challenge.Id, intent.ChallengeId);
+        Assert.True(PasswordHasher.Verify("correct-horse", intent.PasswordHash));
+        Assert.Single(mail.Sent);
+        Assert.Equal("a@example.com", mail.Sent[0].Email);
+    }
+
+    [Fact]
+    public async Task VerifyRegisterEmailCreatesUserAndDeletesIntent()
+    {
+        var (service, mail) = NewMailService();
+        var sent = await service.RegisterWithEmailAsync(
+            new RegisterWithEmailRequest("alice", "a@example.com", "correct-horse"));
+
+        var auth = await service.VerifyRegisterEmailAsync(new VerifyEmailRequest(sent.ChallengeId, mail.LastCode));
+
+        var user = await _db.Users.SingleAsync();
+        Assert.Equal("a@example.com", user.Email);
+        Assert.True(PasswordHasher.Verify("correct-horse", user.PasswdHash));
+        Assert.Equal(user.Id, auth.User.Id);
+        Assert.Equal(64, auth.RefreshToken.Length);
+        Assert.Empty(await _db.AuthRegistrationIntents.ToListAsync());
+        Assert.NotNull((await _db.AuthEmailChallenges.SingleAsync()).VerifiedAt);
+    }
+
+    [Fact]
+    public async Task FiveWrongCodesLockTheChallenge()
+    {
+        var (service, mail) = NewMailService();
+        var sent = await service.RegisterWithEmailAsync(
+            new RegisterWithEmailRequest("alice", "a@example.com", "correct-horse"));
+        var wrong = mail.LastCode == "000000" ? "111111" : "000000";
+
+        for (var i = 0; i < VerificationCodes.MaxAttempts; i++)
+        {
+            var ex = await Assert.ThrowsAsync<ModuleException>(() =>
+                service.VerifyRegisterEmailAsync(new VerifyEmailRequest(sent.ChallengeId, wrong)));
+            Assert.Equal(AuthErrors.VerificationFailed, ex.Code);
+        }
+
+        var challenge = await _db.AuthEmailChallenges.SingleAsync();
+        Assert.Equal(VerificationCodes.MaxAttempts, challenge.AttemptCount);
+        Assert.NotNull(challenge.CooldownUntil);
+    }
+
+    [Fact]
+    public async Task NewDeviceLoginChallengesThenTrustsDevice()
+    {
+        var (service, mail) = NewMailService();
+        var sent = await service.RegisterWithEmailAsync(
+            new RegisterWithEmailRequest("alice", "a@example.com", "correct-horse"));
+        await service.VerifyRegisterEmailAsync(new VerifyEmailRequest(sent.ChallengeId, mail.LastCode));
+
+        var challenge = await Assert.ThrowsAsync<LoginChallengeException>(() =>
+            service.LoginWithDeviceAsync(new LoginRequest("a@example.com", "correct-horse"), "fp-1", "Phone"));
+
+        var row = await _db.AuthEmailChallenges.SingleAsync(c => c.Purpose == "login_new_device");
+        Assert.Equal(challenge.Challenge.ChallengeId, row.Id);
+        Assert.Empty(await _db.AuthRegistrationIntents.ToListAsync()); // login challenges never carry password material
+
+        var auth = await service.VerifyLoginEmailAsync(
+            new VerifyEmailRequest(row.Id, mail.LastCode), "fp-1", "Phone");
+        Assert.Equal(64, auth.RefreshToken.Length);
+
+        var device = await _db.AuthDevices.SingleAsync();
+        Assert.NotNull(device.TrustedAt);
+        Assert.Equal("Phone", device.DeviceName);
+
+        var devices = await service.ListDevicesAsync(auth.User.Id);
+        Assert.Single(devices);
+        Assert.Equal("Phone", devices[0].DeviceName);
+
+        var again = await service.LoginWithDeviceAsync(
+            new LoginRequest("a@example.com", "correct-horse"), "fp-1", "Phone");
+        Assert.NotEmpty(again.AccessToken);
+    }
+
+    [Fact]
+    public async Task EfTokenStoreRotatesAndPersistsOnlyHashes()
+    {
+        var store = new EfRefreshTokenStore(_db);
+        var service = new AuthService(_db, store, _issuer, NullLogger<AuthService>.Instance);
+
+        var auth = await service.RegisterAsync(Register());
+        var row = await _db.AuthRefreshTokens.SingleAsync();
+        Assert.Equal(64, row.TokenHash.Length);
+        Assert.NotEqual(auth.RefreshToken, row.TokenHash);
+
+        await service.RefreshAsync(auth.RefreshToken);
+        var rows = await _db.AuthRefreshTokens.ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.Single(rows, t => t.RevokedAt is not null);
+        Assert.DoesNotContain(rows, t => t.TokenHash == auth.RefreshToken);
+    }
+
+    [Fact]
+    public async Task CleanupRemovesExpiredChallengesAndCascadedIntents()
+    {
+        var (service, _) = NewMailService();
+        await service.RegisterWithEmailAsync(
+            new RegisterWithEmailRequest("alice", "a@example.com", "correct-horse"));
+        var challenge = await _db.AuthEmailChallenges.SingleAsync();
+        challenge.ExpiresAt = DateTime.UtcNow.AddMinutes(-1);
+        await _db.SaveChangesAsync();
+
+        var result = await service.CleanupExpiredAsync();
+
+        Assert.Equal(1, result.Challenges);
+        Assert.Empty(await _db.AuthRegistrationIntents.ToListAsync());
     }
 }

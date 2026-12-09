@@ -16,13 +16,12 @@ public static class AuthErrors
     public const string Unauthorized = "UNAUTHORIZED";
     public const string UserNotFound = "USER_NOT_FOUND";
     public const string VerificationFailed = "VERIFICATION_FAILED";
-    public const string EmailAuthNotImplemented = "EMAIL_AUTH_NOT_IMPLEMENTED";
+
 }
 
 /// <summary>
-/// Contract ported from Go <c>auth/service.Service</c>. Username/password
-/// flows are live on .NET (30-min access / 30-day refresh); the email-challenge
-/// flows remain explicit 501s until mail delivery is ported in S5b.
+/// Contract ported from Go <c>auth/service.Service</c>. Username/password,
+/// email challenges, device trust and EF-backed sessions are all live on .NET.
 /// </summary>
 public interface IAuthService
 {
@@ -30,6 +29,12 @@ public interface IAuthService
     Task<RegisterSendCodeResponse> RegisterWithEmailAsync(RegisterWithEmailRequest request, CancellationToken ct = default);
     Task<AuthResponse> VerifyRegisterEmailAsync(VerifyEmailRequest request, CancellationToken ct = default);
     Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default);
+
+    /// <summary>Login with device fingerprint; throws LoginChallengeException for new devices.</summary>
+    Task<AuthResponse> LoginWithDeviceAsync(
+        LoginRequest request, string deviceFingerprint, string deviceName, CancellationToken ct = default);
+
+    Task<IReadOnlyList<DeviceResponse>> ListDevicesAsync(string userId, CancellationToken ct = default);
     Task<AuthResponse> VerifyLoginEmailAsync(VerifyEmailRequest request, string deviceFingerprint, string deviceName, CancellationToken ct = default);
     Task<AuthResponse> RefreshAsync(string refreshToken, CancellationToken ct = default);
     Task LogoutAsync(string refreshToken, CancellationToken ct = default);
@@ -38,11 +43,4 @@ public interface IAuthService
     Task<RegisterSendCodeResponse> SendLoginVerificationEmailAsync(string userId, string deviceFingerprint, string deviceName, CancellationToken ct = default);
 }
 
-/// <summary>Common failure for the email-challenge flows (no mail service on .NET yet).</summary>
-public static class EmailAuthNotImplemented
-{
-    public static ModuleException Error() => new(
-        StatusCodes.Status501NotImplemented,
-        AuthErrors.EmailAuthNotImplemented,
-        "Email verification is not implemented on the .NET API yet; use the Go engine /api/*");
-}
+

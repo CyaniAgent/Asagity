@@ -1,7 +1,8 @@
 # Auth 模块迁移至 .NET（Auth-to-.NET Migration）
 
 > 状态：**决策已定——Auth 由 .NET 独占；Go Auth 遗留代码已清空（2026-11-27）；
-> .NET S5b（邮箱验证码 / 设备信任 / 会话持久化）待实施**
+> .NET S5b 主体已实施（邮箱验证码 / 设备信任 / EF 会话持久化 / `/devices`），
+> 剩余缺口与已发现缺陷见 §2 与 §8**
 > 依据：[技术栈审计](../architecture/tech-stack-audit.md) §5 S5/S5b。
 > 本文同时作为**已删除 Go 实现的契约存档**——后续实现一律以本文为准，不得回头引用旧代码。
 
@@ -38,12 +39,12 @@ Go 引擎不再提供任何形态的 `/api/auth/*`（含 databaseless mock）。
 | JWT 签发 / 校验 | ✅ 已实现 | `JwtTokenIssuer.cs`（claims `sub/pubid/grp/iat`、HS256、30min）；`JwtMiddleware`（可选 Bearer）+ `ScopeGuardMiddleware` |
 | Refresh / 轮换 / 登出 / me | ✅ 已实现 | `refresh_token` Cookie（30 天）、`AuthService.RefreshAsync` 先消费旧 token 再签新；`LogoutAllAsync` 撤销全部会话 |
 | DTO / 错误码 / 包络 | ✅ 已对齐 | `Dtos.cs`、`Service.cs` 的 `AuthErrors` 由 Go 常量移植 |
-| 单测 | ✅ 13 个测试方法 | `Verse.Tests/AuthServiceTests.cs`（11 `[Fact]` + 2 `[Theory]`，含 Go bcrypt 兼容、token 轮换、非法输入） |
-| **邮箱验证码流程** | ❌ **501 未实现** | `RegisterWithEmailAsync` / `VerifyRegisterEmailAsync` / `VerifyLoginEmailAsync` / `SendLoginVerificationEmailAsync` 均抛 `EMAIL_AUTH_NOT_IMPLEMENTED` |
-| **设备指纹 / 信任** | ❌ 缺失 | `AuthModule` 读取 `X-Device-Fingerprint` / `X-Device-Name` 但只传给 501 stub；`Device` 实体未注册进 `VerseDbContext` |
-| **会话持久化** | ⚠️ 单机 | `InMemoryRefreshTokenStore`（ConcurrentDictionary）；多副本不共享 |
+| 单测 | ✅ 18 个测试方法 / 21 个用例 | `Verse.Tests/AuthServiceTests.cs`（`[Fact]` + `[Theory]`，含 Go bcrypt 兼容、token 轮换、非法输入、邮箱验证码尝试计数） |
+| **邮箱验证码流程** | ⚠️ 已实现，有缺口 | `RegisterWithEmailAsync` / `VerifyRegisterEmailAsync` / `VerifyLoginEmailAsync` 已落地（`VerificationCodes` / `VerificationMail`）；`SendLoginVerificationEmailAsync` 尚未接线，无重发端点；`resend_available_at` 未使用 |
+| **设备指纹 / 信任** | ⚠️ 已实现，有缺口 | `auth_devices` 已入 `VerseDbContext`；挑战创建时记录指纹但校验时未比对，且缺头即跳过挑战——详见 §8 |
+| **会话持久化** | ✅ EF Core | `RefreshTokenStore` 改为 EF 存储并注册为默认；轮换未写 `replaced_by_token_id`、未保留 device_id（见 §8） |
 | 事件上报 | ❌ 缺失 | 注册 / 登录 / 刷新事件未发出 |
-| `GET /api/auth/devices` | ❌ 缺失 | 前端 `Termity.tsx` 已在调用，Go 删除前也不存在 |
+| `GET /api/auth/devices` | ⚠️ 后端已实现，前端解析有误 | `AuthModule` 返回包络 `{ok,data:{devices:[...]}}`，但 `Termity.tsx` 取 `data.devices`（未拆包络）→ 永远显示无设备（见 §8） |
 
 ## 3. 契约存档（已删除的 Go 实现，唯一事实源）
 
@@ -121,13 +122,13 @@ Go  Verse.Engine      **无 Auth 路由**；仅保留 eventbus/WS/cache/mail 等
 ```
 
 **切流守则**：双栈共用同一数据库期间，Auth 相关表**只允许 .NET 写入**；Go 侧
-`user` 模块不得再写 `users` 的密码/邮箱字段。前端经 `toApiNetPath` 将
-`NET_OWNED_AUTH_PATHS` 中的 6 条用户名/密码路径（login、register、refresh、me、
-logout、logout-all）指向 `:2050`（`web/src/lib/backend.ts`），Go `:2048` 的对应路由已不存在。
-**已知缺口**：邮箱验证与挑战路径（`register/with-email`、`register/verify-email`、
-`login/verify-email`）及 `GET /api/auth/devices` 尚未纳入该集合；Go 删除后这些路径在
-`:2048` 返回 404，而 .NET 侧目前为 501 stub 或缺失（见 §2）。它们须在 S5b 实施时
-一并把路径切到 :2050 并补齐实现，不能视为已切流完成。
+`user` 模块不得再写 `users` 的密码/邮箱字段。前端 `toApiNetPath` 的
+`NET_OWNED_AUTH_PATHS`（`web/src/lib/backend.ts`）现已覆盖全部 10 条 `/api/auth/*`
+路径：用户名/密码路径（login、register、refresh、me、logout、logout-all）、
+邮箱验证与挑战路径（login/verify-email、register/with-email、register/verify-email）
+以及 `GET /api/auth/devices`，统一指向 `:2050`；Go `:2048` 已无任何 auth 路由。
+**仍待实施**：路径切流已完成，但 §2 所列的 .NET 侧能力缺口（邮箱验证码实现、
+设备信任、会话持久化、事件上报）仍属 S5b 范围——路由可达不等于功能已实现。
 
 ## 5. 数据模型设计（EF Core ↔ 已删除的 GORM 模型）
 
@@ -237,3 +238,18 @@ logout-all 撤销全部、Cookie 属性；设备：新设备挑战、信任后�
 - [数据库现状](../sql/current-state.md)
 - [版本号治理](../architecture/versioning.md)
 - [前端后端路由映射](../../web/src/lib/backend.ts)
+
+## 11. 已发现的代码缺陷清单（2026-12-09 评审，待修复）
+
+本轮只记录、不修复。以下为已确认问题（按严重度排序）：
+
+1. `GET /api/auth/devices` 响应被前端误解析：`AuthModule` 返回包络 `{ok,data:{devices:[...]}}`，`Termity.tsx` 取 `data.devices`（未拆 `data` 层），永远显示「无设备」。
+2. 冷却期后无法重新验证：`VerifyEmailAsync` 检查 `CooldownUntil` 后即因 `AttemptCount >= 5` 拒绝，没有任何路径重置计数/清空冷却，15 分钟冷却只改变了错误消息。
+3. Refresh 轮换未写 `replaced_by_token_id`，且重签 token 时丢失 deviceId，违反 §5 数据模型契约。
+4. `users.email` 无唯一索引，注册仅做前置查重，并发注册可产生重复邮箱；登录时按邮箱解析任意一条。
+5. 新设备挑战可绕过且未与指纹绑定：缺 `X-Device-Fingerprint` 时直接签 token；`VerifyLoginEmailAsync` 未比对 challenge 创建时记录的指纹，挑战可用于信任任意设备。
+6. 未知用户跳过 `PasswordHasher.Verify`（210k PBKDF2），虽然错误文案统一，仍存在时序侧信道。
+7. SMTP 失败时 `AuthModule` 把异常原文返回给未认证调用方，且挑战已入库但无邮件、无重发端点。
+8. `SendLoginVerificationEmailAsync` 未接线、`resend_available_at` 未使用；`AuthDevice.IpAddress/UserAgent` 未填充。
+9. 测试未覆盖验收清单中的过期、已验证、purpose 不符、冷却真实阻断、并发按 ID 隔离、指纹不符、`202` 映射等场景。
+10. `.NET` 事件（`user.registered` / `auth.login` / `auth.refresh`）仍未发出，保持为已知缺口。

@@ -1,6 +1,7 @@
 # Auth 数据模型设计（Auth Data Model）
 
-> 状态：**设计定稿（实现待排期）；Go Auth 代码已清空，.NET S5b 待实施**
+> 状态：**已实施（2026-12）：四张表已建 EF Core 实体并生成 InitialSchema migration；
+> 若干字段/流程仍有缺口，见 auth-to-dotnet.md §8**
 > 范围：**仅 Auth 域**；事实源：**重新设计，允许改列改类型**（不追求逐列兼容旧 GORM 模型）。
 > 关联：[Auth 迁移方案](./auth-to-dotnet.md)（本文取代其 §5 的逐列映射）；
 > 检索相关扩展（pgvector / River / CJK）不在本文范围，见 [SQL 目标架构](../sql/target-architecture.md)。

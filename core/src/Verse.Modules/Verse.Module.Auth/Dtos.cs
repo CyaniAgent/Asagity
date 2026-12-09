@@ -35,7 +35,7 @@ public sealed record AuthResponse(
     [property: JsonPropertyName("refresh_token")] string RefreshToken,
     [property: JsonPropertyName("user")] UserResponse User);
 
-/// <summary>Ported from Go <c>auth/dto.VerifyEmailRequest</c> (6-digit code).</summary>
+/// <summary>Ported from Go <c>auth/dto.VerifyEmailRequest</c> (6 hex characters).</summary>
 public sealed record VerifyEmailRequest(
     [property: JsonPropertyName("challenge_id")] string ChallengeId,
     [property: JsonPropertyName("code")] string Code);
@@ -55,6 +55,17 @@ public sealed record RegisterSendCodeResponse(
 public sealed record LoginChallengeResponse(
     [property: JsonPropertyName("challenge_id")] string ChallengeId,
     [property: JsonPropertyName("expires_at")] string ExpiresAt);
+
+/// <summary>Device list consumed by Termity's `devices` command.</summary>
+public sealed record DeviceResponse(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("device_name")] string DeviceName,
+    [property: JsonPropertyName("ip_address")] string IpAddress,
+    [property: JsonPropertyName("last_seen_at")] string LastSeenAt,
+    [property: JsonPropertyName("trusted_at")] string? TrustedAt);
+
+public sealed record DeviceListResponse(
+    [property: JsonPropertyName("devices")] IReadOnlyList<DeviceResponse> Devices);
 
 /// <summary>Ported from Go logout/logout-all success shape <c>{status: ok}</c>.</summary>
 public sealed record StatusResponse(
