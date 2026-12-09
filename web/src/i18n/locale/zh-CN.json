@@ -849,5 +849,14 @@
     "installFailed": "安装失败，请稍后重试",
     "updateTitle": "Asagity",
     "updateMessage": "发现新版本，即将刷新…"
+  },
+  "playground": {
+    "title": "设计操场",
+    "subtitle": "Design Playground",
+    "versionLabel": "构建版本",
+    "flavorLabel": "当前风味",
+    "mock": "模拟数据",
+    "palette": "主题色板",
+    "hint": "按类别预览当前设计语言。所有内容均为模拟。"
   }
 }

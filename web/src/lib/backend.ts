@@ -32,19 +32,23 @@ export function toApiNetPath(path: string): string | null {
 }
 
 /**
- * Username/password auth is live on .NET (S5), and the Go engine no longer
- * serves any /api/auth/* route (the Go auth module was removed). These six
- * paths are therefore sent to .NET directly instead of probing Go first.
- * Email-challenge flows and /api/auth/devices are not yet in this set: their
- * .NET implementations are S5b work and they are not live yet.
+ * All /api/auth/* routes are owned by .NET and the Go engine serves none of
+ * them, so every path in this set is sent to .NET directly instead of probing
+ * Go first. Email-challenge flows and /api/auth/devices were added once their
+ * .NET handlers landed; their business logic may still be incomplete, but
+ * routing is no longer split across the two backends.
  */
 const NET_OWNED_AUTH_PATHS = new Set([
   "/api/auth/login",
+  "/api/auth/login/verify-email",
   "/api/auth/register",
+  "/api/auth/register/with-email",
+  "/api/auth/register/verify-email",
   "/api/auth/refresh",
   "/api/auth/me",
   "/api/auth/logout",
   "/api/auth/logout-all",
+  "/api/auth/devices",
 ]);
 
 function toNetOwnedAuthPath(path: string): string | null {

@@ -849,5 +849,14 @@
     "installFailed": "Installation failed. Please try again.",
     "updateTitle": "Asagity",
     "updateMessage": "A new version is available. Refreshing…"
+  },
+  "playground": {
+    "title": "Design Playground",
+    "subtitle": "Design Playground",
+    "versionLabel": "Build",
+    "flavorLabel": "Current flavor",
+    "mock": "Mock data",
+    "palette": "Theme palette",
+    "hint": "Preview the current design language by category. All content is mocked."
   }
 }

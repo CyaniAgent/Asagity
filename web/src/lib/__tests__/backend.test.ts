@@ -107,13 +107,13 @@ describe("fetchBackend", () => {
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST" });
   });
 
-  it("leaves email-challenge flows on the Go engine", async () => {
+  it("routes email-challenge flows to the .NET API too", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { ok: true, data: {} }));
 
     await fetchBackend("/api/auth/register/verify-email", { method: "POST", body: "{}" });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/auth/register/verify-email");
+    expect(fetchMock.mock.calls[0][0]).toBe("/api-net/auth/register/verify-email");
   });
 
   it("does not mirror health/websocket paths with no .NET equivalent", async () => {

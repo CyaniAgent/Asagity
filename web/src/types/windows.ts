@@ -17,6 +17,7 @@ export type ViewType =
   | "welcome_federation"
   | "welcome_dashboard"
   | "system_info"
+  | "design_playground"
   | "portal_debugger";
 
 export type RightViewType =

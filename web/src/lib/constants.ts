@@ -42,6 +42,6 @@ export const ROUTES = {
   DEVELOPER: "/developer",
 } as const;
 
-export const PUBLIC_PAGES = ["/", "/login", "/register", "/about"];
+export const PUBLIC_PAGES = ["/", "/login", "/register", "/about", "/design-playground"];
 
 export const OFFLINE_ALLOWED_PATHS = ["/", "/settings", "/about"];

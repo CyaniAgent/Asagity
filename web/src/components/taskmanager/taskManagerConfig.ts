@@ -24,12 +24,23 @@ export const SHORTCUTS: AppEntry[] = [
   { id: "shortcut-messages", icon: "chat", labelKey: "taskbar.messages", launch: { kind: "route", to: "/chat" }, group: "shortcut" },
 ];
 
+/** 开发者工具：独立模拟页，不接后端。 */
+const DEVELOPER_APPS: AppEntry[] = [
+  {
+    id: "app-design-playground",
+    icon: "palette",
+    labelKey: "playground.title",
+    launch: { kind: "window", viewType: "design_playground" },
+    group: "app",
+  },
+];
+
 /**
  * 合并「页面管理菜单」与「欢迎页更多菜单」，按 id 去重。
  * 欢迎页里 comingSoon / kind:none 的项保留为 disabled，未来接上真实页面即可启用。
  */
 export function buildAppCatalog(label?: (key: string) => string): AppEntry[] {
-  const entries: AppEntry[] = [...SHORTCUTS];
+  const entries: AppEntry[] = [...SHORTCUTS, ...DEVELOPER_APPS];
 
   for (const item of DEFAULT_PAGE_MENU) {
     if (item.kind !== "link") continue;

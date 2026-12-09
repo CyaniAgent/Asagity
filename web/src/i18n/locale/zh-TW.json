@@ -849,5 +849,14 @@
     "installFailed": "安裝失敗，請稍後重試",
     "updateTitle": "Asagity",
     "updateMessage": "發現新版本，即將重新整理…"
+  },
+  "playground": {
+    "title": "設計操場",
+    "subtitle": "Design Playground",
+    "versionLabel": "建置版本",
+    "flavorLabel": "當前風味",
+    "mock": "模擬資料",
+    "palette": "主題色板",
+    "hint": "依類別預覽當前設計語言。所有內容均為模擬。"
   }
 }

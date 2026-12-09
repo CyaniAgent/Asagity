@@ -175,6 +175,7 @@ const iconMap: Record<string, LucideIcon> = {
   text_list: List,
   weather_drizzle: CloudDrizzle,
   database: Database,
+  description: FileText,
   shield: Shield,
   key: Key,
   flag: Flag,

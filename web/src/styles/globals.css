@@ -280,6 +280,23 @@ code, kbd, samp, pre {
   user-select: none;
 }
 
+/* ── Design Playground · 动态主题色上的文字 ──────────────
+ * 主题色由 token 决定，文字用 contrast-color() 自动择黑/白；
+ * 对尚未支持 contrast-color 的浏览器回退到主题自带的 on-accent 配对色。
+ */
+.playground-flavor {
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* contrast-color() is Newly Available, and the declaration contains var();
+   keep the static fallback outside the feature query. */
+@supports (color: contrast-color(red)) {
+  .playground-flavor {
+    color: contrast-color(var(--color-accent));
+  }
+}
+
 /* ── 更多菜单出入场（design-standard：150ms 季节 fast + --ease-standard）──
  * 起始位移由 --menu-pop-shift 给出：向下弹 = -4px（从触发钮下缘冒出），
  * 上翻 = +4px（从触发钮上缘冒出）；transform-origin 由 JSX 侧 Tailwind

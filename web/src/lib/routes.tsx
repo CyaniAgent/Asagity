@@ -74,6 +74,7 @@ export const driveRoutes: RouteEntry[] = [
 ];
 
 export const miscRoutes: RouteEntry[] = [
+  { path: "/design-playground", component: lazy(() => import("@/pages/design-playground/page").then((m) => ({ default: m.default }))), wrapInMainLayout: false },
   { path: "/developer", component: lazy(() => import("@/pages/developer/page").then((m) => ({ default: m.default }))) },
   { path: "/user/:id", component: lazy(() => import("@/pages/user/[id]/page").then((m) => ({ default: m.default })), ) },
   { path: "/post/:id", component: lazy(() => import("@/pages/post/[id]/page").then((m) => ({ default: m.default }))) },

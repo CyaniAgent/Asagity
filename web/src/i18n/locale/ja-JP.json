@@ -849,5 +849,14 @@
     "installFailed": "インストールに失敗しました。もう一度お試しください。",
     "updateTitle": "Asagity",
     "updateMessage": "新しいバージョンが見つかりました。更新します…"
+  },
+  "playground": {
+    "title": "デザインプレイグラウンド",
+    "subtitle": "Design Playground",
+    "versionLabel": "ビルド",
+    "flavorLabel": "現在のフレーバー",
+    "mock": "モックデータ",
+    "palette": "テーマパレット",
+    "hint": "カテゴリ別に現在のデザイン言語をプレビューします。すべてモックです。"
   }
 }

@@ -44,6 +44,9 @@ const TimelineFeed = lazy(() =>
 const SystemInfoContent = lazy(() =>
   import("@/components/system/SystemInfoContent").then((m) => ({ default: m.SystemInfoContent }))
 );
+const DesignPlayground = lazy(() =>
+  import("@/pages/design-playground/page").then((m) => ({ default: m.default }))
+);
 
 function WindowManagerFallback() {
   return (
@@ -91,6 +94,8 @@ export function getViewConfig(viewType: string | null) {
       return { title: "数据面板", icon: "dashboard", width: 500, height: 600, disableMinimize: true };
     case "system_info":
       return { title: "系统信息", icon: "server", width: 760, height: 660, minWidth: 560, minHeight: 420 };
+    case "design_playground":
+      return { title: "Design Playground", icon: "palette", width: 960, height: 720, minWidth: 560, minHeight: 420 };
     case "portal_debugger":
       return { title: "Portal Debugger", icon: "terminal", width: 1184, height: 756, minWidth: 720, minHeight: 480 };
     default:
@@ -153,6 +158,12 @@ export function renderContent(viewType: string | null, refreshKey: number, brows
       return (
         <Suspense fallback={<WindowManagerFallback />}>
           <SystemInfoContent key={`sysinfo-${refreshKey}`} refreshKey={refreshKey} />
+        </Suspense>
+      );
+    case "design_playground":
+      return (
+        <Suspense fallback={<WindowManagerFallback />}>
+          <DesignPlayground />
         </Suspense>
       );
     default:
