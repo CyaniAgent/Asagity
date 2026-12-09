@@ -363,7 +363,11 @@ func cmdDB(cfg *config.Config, r *runner.Runner, md mode.Mode) error {
 	default:
 		fmt.Printf("  engine      : %s\n", r.EngineURL())
 		fmt.Printf("  postgres    : %s:%s/%s\n", cfg.Env["DB_HOST"], cfg.Env["DB_PORT"], cfg.Env["DB_NAME"])
-		fmt.Printf("  redis       : %s\n", cfg.Env["REDIS_ADDR"])
+		valkeyAddr := cfg.Env["VALKEY_ADDR"]
+		if valkeyAddr == "" {
+			valkeyAddr = cfg.Env["REDIS_ADDR"] // deprecated alias
+		}
+		fmt.Printf("  valkey      : %s\n", valkeyAddr)
 	}
 
 	acc, err := engineapi.FetchDeveloperAccount(r.EngineURL(), 3*time.Second)

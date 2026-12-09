@@ -48,7 +48,7 @@ func TestComposeService(t *testing.T) {
 	if got := ComposeService(DB); got != "postgres" {
 		t.Errorf("ComposeService(db) = %q", got)
 	}
-	if got := ComposeService(CacheDB); got != "redis" {
+	if got := ComposeService(CacheDB); got != "valkey" {
 		t.Errorf("ComposeService(cache-db) = %q", got)
 	}
 }

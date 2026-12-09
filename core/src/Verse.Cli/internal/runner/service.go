@@ -70,7 +70,7 @@ func ComposeService(key string) string {
 	case DB:
 		return "postgres"
 	case CacheDB:
-		return "redis"
+		return "valkey"
 	}
 	return key
 }

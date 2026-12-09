@@ -475,7 +475,7 @@ func (r *Runner) probe(svc string) Level {
 		lv.Process = containerUp("asagity_postgres")
 		lv.Port = process.PortOpen("127.0.0.1", dbPort(r.cfg), 500*time.Millisecond)
 	case CacheDB:
-		lv.Process = containerUp("asagity_redis")
+		lv.Process = containerUp("asagity_valkey")
 		lv.Port = process.PortOpen("127.0.0.1", "6379", 500*time.Millisecond)
 	}
 	return lv

@@ -572,9 +572,13 @@ func cmdDBLines(_ []string, env *Env) Outcome {
 			st.dim.Render("cache     : in-process memory (no external service)"),
 		)
 	default:
+		valkeyAddr := env.Cfg.Env["VALKEY_ADDR"]
+		if valkeyAddr == "" {
+			valkeyAddr = env.Cfg.Env["REDIS_ADDR"] // deprecated alias
+		}
 		lines = append(lines,
 			fmt.Sprintf("postgres  : %s:%s/%s", env.Cfg.Env["DB_HOST"], env.Cfg.Env["DB_PORT"], env.Cfg.Env["DB_NAME"]),
-			fmt.Sprintf("redis     : %s", env.Cfg.Env["REDIS_ADDR"]),
+			fmt.Sprintf("valkey    : %s", valkeyAddr),
 		)
 	}
 	acc, err := engineapi.FetchDeveloperAccount(env.Runner.EngineURL(), 3*time.Second)

@@ -1,0 +1,64 @@
+{
+  "messages": {
+    "err.empty": "Please enter a command.",
+    "err.no_intent": "I could not match that to a command. Type /help for the command list, or describe what you want in Chinese, English or Japanese.",
+    "err.ambiguous": "That could mean several things: %s. Please be more specific.",
+    "err.bad_slot": "I could not understand this condition: %s. Accepted values: %s.",
+    "echo.resolved": "%s (matched \"%s\")",
+    "lang.set": "Response language set to %s.",
+    "lang.show": "Response language: %s (auto-detected per input).",
+    "lang.help": "Usage: /lang [auto|zh|en|ja]",
+    "confirm.destroy": "Force-kill %s — no graceful shutdown. Type y to confirm, esc to abort.",
+    "help.lang": "show or switch the reply language"
+  },
+  "verbs": {
+    "start": ["start", "boot", "launch", "bring up", "run"],
+    "stop": ["stop", "shut down", "shutdown", "halt", "stop service"],
+    "restart": ["restart", "reboot"],
+    "destroy": ["destroy", "force kill", "force-kill", "hard kill"],
+    "status": ["status", "check state", "show status", "state"],
+    "health": ["health", "health check", "probe health"],
+    "doctor": ["doctor", "diagnostics", "diagnose"],
+    "logs": ["logs", "log", "show logs", "tail logs", "follow logs", "stop following logs", "detach logs"],
+    "dev": ["dev", "build", "rebuild", "cache clean", "clean cache"],
+    "app": ["app", "apps", "application"],
+    "db": ["db", "database", "database status", "db status"],
+    "mode": ["mode", "switch mode"],
+    "recent": ["recent", "history", "sessions"],
+    "help": ["help", "usage"],
+    "exit": ["exit", "quit", "bye"]
+  },
+  "slots": {
+    "service": {
+      "core": ["core engine", "core"],
+      "service": ["service modules", "service"],
+      "db": ["database", "db"],
+      "cache-db": ["valkey", "cache-db", "redis"],
+      "all": ["all", "all services", "everything"]
+    },
+    "mode": {
+      "prod": ["production", "prod", "production mode"],
+      "dev": ["lite mode", "dev mode", "development", "lite", "dev"],
+      "dbless": ["databaseless", "dbless", "database-less"]
+    },
+    "flag": {
+      "follow": ["-f", "follow", "tail", "realtime", "real-time"],
+      "off": ["off", "detach", "stop following"]
+    },
+    "action": {
+      "list": ["list", "show all"],
+      "enable": ["enable", "activate"],
+      "disable": ["disable", "deactivate"],
+      "build": ["build", "rebuild"],
+      "cache-clean": ["cache clean", "clean cache", "clear cache"]
+    },
+    "target": {
+      "core": ["core engine", "core"],
+      "service": ["service modules", "service"],
+      "web": ["web", "frontend"],
+      "all": ["all", "all services", "everything"]
+    }
+  },
+  "ambiguous": {},
+  "stopwords": ["please", "pls", "kindly", "thanks", "thank you", "the", "a", "an", "for", "to", "in", "on", "of", "with", "me", "my", "now", "switch to", "set to", "switch", "set"]
+}
