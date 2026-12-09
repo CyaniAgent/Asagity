@@ -19,16 +19,16 @@ import (
 )
 
 type Config struct {
-	ServerPort    string
-	WebPort       string
-	DBHost        string
-	DBPort        string
-	DBUser        string
-	DBPassword    string
-	DBName        string
-	RedisHost     string
-	RedisPort     string
-	RedisPassword string
+	ServerPort     string
+	WebPort        string
+	DBHost         string
+	DBPort         string
+	DBUser         string
+	DBPassword     string
+	DBName         string
+	ValkeyHost     string
+	ValkeyPort     string
+	ValkeyPassword string
 }
 
 type Service struct {
@@ -128,22 +128,34 @@ func loadConfig() error {
 	}
 
 	config = Config{
-		ServerPort:    getEnv("SERVER_PORT", "2048"),
-		WebPort:       getEnv("WEB_PORT", "2000"),
-		DBHost:        getEnv("DB_HOST", "127.0.0.1"),
-		DBPort:        getEnv("DB_PORT", "5432"),
-		DBUser:        getEnv("DB_USER", "asagity"),
-		DBPassword:    getEnv("DB_PASSWORD", "example_password"),
-		DBName:        getEnv("DB_NAME", "asagity_db"),
-		RedisHost:     getEnv("REDIS_HOST", "127.0.0.1"),
-		RedisPort:     getEnv("REDIS_PORT", "6379"),
-		RedisPassword: getEnv("REDIS_PASSWORD", ""),
+		ServerPort:     getEnv("SERVER_PORT", "2048"),
+		WebPort:        getEnv("WEB_PORT", "2000"),
+		DBHost:         getEnv("DB_HOST", "127.0.0.1"),
+		DBPort:         getEnv("DB_PORT", "5432"),
+		DBUser:         getEnv("DB_USER", "asagity"),
+		DBPassword:     getEnv("DB_PASSWORD", "example_password"),
+		DBName:         getEnv("DB_NAME", "asagity_db"),
+		ValkeyHost:     getEnvOrLegacy("VALKEY_HOST", "REDIS_HOST", "127.0.0.1"),
+		ValkeyPort:     getEnvOrLegacy("VALKEY_PORT", "REDIS_PORT", "6379"),
+		ValkeyPassword: getEnvOrLegacy("VALKEY_PASSWORD", "REDIS_PASSWORD", ""),
 	}
 	return nil
 }
 
 func getEnv(key, defaultValue string) string {
 	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
+}
+
+// getEnvOrLegacy prefers the first-party VALKEY_* variable and falls back to
+// the deprecated REDIS_* name so existing deployments keep working.
+func getEnvOrLegacy(key, legacy, defaultValue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	if value := os.Getenv(legacy); value != "" {
 		return value
 	}
 	return defaultValue
@@ -416,7 +428,7 @@ func startDB() error {
 	return nil
 }
 
-func startRedis() error {
+func startValkey() error {
 	composeDir := filepath.Join(projectRoot, "container", "docker")
 	composeFile := filepath.Join(composeDir, "docker-compose-only-db.yaml")
 
@@ -427,15 +439,15 @@ func startRedis() error {
 		}
 	}
 
-	cmd := exec.Command("docker", "compose", "-f", composeFile, "up", "-d", "redis")
+	cmd := exec.Command("docker", "compose", "-f", composeFile, "up", "-d", "valkey")
 	cmd.Dir = projectRoot
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("failed to start redis: %v\n%s", err, output)
+		return fmt.Errorf("failed to start valkey: %v\n%s", err, output)
 	}
 
-	fmt.Printf("\033[32m[OK]\033[0m Redis container started\n")
+	fmt.Printf("\033[32m[OK]\033[0m Valkey container started\n")
 	return nil
 }
 
@@ -455,11 +467,11 @@ func stopService(name string) error {
 		cmd.Dir = projectRoot
 		cmd.Run()
 		fmt.Printf("\033[33m[STOP]\033[0m PostgreSQL container stopped\n")
-	case "redis":
-		cmd := exec.Command("docker", "stop", "redis")
+	case "valkey", "redis":
+		cmd := exec.Command("docker", "stop", "asagity_valkey")
 		cmd.Dir = projectRoot
 		cmd.Run()
-		fmt.Printf("\033[33m[STOP]\033[0m Redis container stopped\n")
+		fmt.Printf("\033[33m[STOP]\033[0m Valkey container stopped\n")
 	}
 	return nil
 }
@@ -478,14 +490,14 @@ func restartService(name string) error {
 		return startWeb()
 	case "db":
 		return startDB()
-	case "redis":
-		return startRedis()
+	case "valkey", "redis":
+		return startValkey()
 	}
 	return nil
 }
 
 func startAllServices() {
-	order := []string{"db", "redis", "web", "api"}
+	order := []string{"db", "valkey", "web", "api"}
 	failed := []string{}
 
 	fmt.Println("\033[36m[START] Starting all services...\033[0m")
@@ -516,7 +528,7 @@ func startAllServices() {
 }
 
 func stopAllServices() {
-	order := []string{"api", "web", "redis", "db"}
+	order := []string{"api", "web", "valkey", "db"}
 	stopped := []string{}
 	failed := []string{}
 
@@ -524,7 +536,7 @@ func stopAllServices() {
 
 	for _, name := range order {
 		s := getServiceStatus(name)
-		if s.PID == 0 && name != "db" && name != "redis" {
+		if s.PID == 0 && name != "db" && name != "valkey" {
 			continue
 		}
 
@@ -547,7 +559,7 @@ func stopAllServices() {
 }
 
 func restartAllServices() {
-	order := []string{"api", "web", "redis", "db"}
+	order := []string{"api", "web", "valkey", "db"}
 	success := []string{}
 	failed := []string{}
 
@@ -583,8 +595,8 @@ func startSingleService(name string) error {
 		return startWeb()
 	case "db":
 		return startDB()
-	case "redis":
-		return startRedis()
+	case "valkey", "redis":
+		return startValkey()
 	}
 	return fmt.Errorf("unknown service: %s", name)
 }
@@ -615,9 +627,9 @@ func getServiceStatus(name string) Service {
 		if checkContainerRunning("postgres") {
 			s.Status = "\033[32mRUNNING\033[0m"
 		}
-	case "redis":
-		s.DisplayName = "Redis"
-		if checkContainerRunning("redis") {
+	case "valkey", "redis":
+		s.DisplayName = "Valkey"
+		if checkContainerRunning("asagity_valkey") {
 			s.Status = "\033[32mRUNNING\033[0m"
 		}
 	}
@@ -685,8 +697,8 @@ func showLogs(service string) error {
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		return cmd.Run()
-	case "redis":
-		cmd := exec.Command("docker", "logs", "-f", "--tail=50", "redis")
+	case "valkey", "redis":
+		cmd := exec.Command("docker", "logs", "-f", "--tail=50", "asagity_valkey")
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		return cmd.Run()
@@ -700,7 +712,7 @@ func printStatus() {
 	fmt.Println("\033[36m╚═══════════════════════════════════════════════════════╝\033[0m")
 	fmt.Println()
 
-	serviceNames := []string{"api", "web", "db", "redis"}
+	serviceNames := []string{"api", "web", "db", "valkey"}
 
 	fmt.Printf("\033[90m%-12s %-20s %-12s %-8s\033[0m\n", "SERVICE", "NAME", "STATUS", "PID")
 	fmt.Println("─────────────────────────────────────────────────────────────────")
@@ -737,7 +749,7 @@ func interactiveMenu() {
 				"Show Logs (API)",
 				"Show Logs (Web)",
 				"Show Logs (DB)",
-				"Show Logs (Redis)",
+				"Show Logs (Valkey)",
 				"Health Check",
 				"Exit",
 			},
@@ -764,8 +776,8 @@ func interactiveMenu() {
 			showLogs("web")
 		case "Show Logs (DB)":
 			showLogs("db")
-		case "Show Logs (Redis)":
-			showLogs("redis")
+		case "Show Logs (Valkey)":
+			showLogs("valkey")
 		case "Health Check":
 			if checkHealth() {
 				fmt.Println("\033[32m[OK] API server is healthy\033[0m")
@@ -877,7 +889,7 @@ func main() {
 		fmt.Println("  init-db                Initialize database")
 		fmt.Println("  help                   Show this help message")
 		fmt.Println()
-		fmt.Println("Services: api, web, db, redis")
+		fmt.Println("Services: api, web, db, valkey")
 		return
 
 	default:
@@ -893,7 +905,7 @@ func main() {
 		fmt.Println("  init-db                Initialize database")
 		fmt.Println("  help                   Show this help message")
 		fmt.Println()
-		fmt.Println("Services: api, web, db, redis")
+		fmt.Println("Services: api, web, db, valkey")
 		return
 	}
 }

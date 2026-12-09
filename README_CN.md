@@ -53,8 +53,10 @@ Asagity 采用清晰的 Monorepo（单体仓库）架构，客户端与服务端
 - [.NET SDK](https://dotnet.microsoft.com/) (v10)
 - Docker 或 Podman
 
-### 1. 启动底层基建
-克隆仓库、创建环境变量文件，并使用 Docker 或 Podman 一键启动 PostgreSQL 与 Valkey：
+### 1. 一键启动完整栈（Docker / Podman）
+克隆仓库、创建环境变量文件并设置强 `POSTGRES_PASSWORD` 与 `JWT_SECRET`，然后用 Docker 或
+Podman 启动**完整栈**（PostgreSQL、Valkey、Go 引擎、.NET 服务与 Web 前端）。Compose 已包含
+所有服务，无需另起本地后端：
 
 ```bash
 git clone https://github.com/CyaniAgent/Asagity.git

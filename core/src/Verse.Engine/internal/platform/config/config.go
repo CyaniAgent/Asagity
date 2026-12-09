@@ -23,6 +23,8 @@ type Config struct {
 	DBUser           string
 	DBPassword       string
 	DBName           string
+	// Cache config is Valkey-first. REDIS_* env names are deprecated aliases
+	// kept only so existing deployments do not lose their cache connection.
 	RedisAddr        string
 	RedisPassword    string
 	RedisDB          int
@@ -64,8 +66,8 @@ func Load() (Config, error) {
 		DBUser:           envOrDefault("DB_USER", "asagity"),
 		DBPassword:       envOrDefault("DB_PASSWORD", "example_password"),
 		DBName:           envOrDefault("DB_NAME", "asagity_db"),
-		RedisAddr:        envOrDefault("REDIS_ADDR", "localhost:6379"),
-		RedisPassword:    os.Getenv("REDIS_PASSWORD"),
+		RedisAddr:        envOrLegacy("VALKEY_ADDR", "REDIS_ADDR", "localhost:6379"),
+		RedisPassword:    envOrLegacy("VALKEY_PASSWORD", "REDIS_PASSWORD", ""),
 		RedisDB:          0,
 		JwtSecret:        os.Getenv("JWT_SECRET"),
 		DriveStoragePath: envOrDefault("DRIVE_STORAGE_PATH", "./storage/drive"),
@@ -140,6 +142,18 @@ func envOrDefault(key string, fallback string) string {
 		return value
 	}
 
+	return fallback
+}
+
+// envOrLegacy prefers the first-party VALKEY_* variable and falls back to the
+// deprecated REDIS_* name. The legacy alias will be removed in a later pass.
+func envOrLegacy(primary, legacy, fallback string) string {
+	if value := os.Getenv(primary); value != "" {
+		return value
+	}
+	if value := os.Getenv(legacy); value != "" {
+		return value
+	}
 	return fallback
 }
 

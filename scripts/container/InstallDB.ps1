@@ -77,11 +77,11 @@ $dbPort = Get-EnvValue 'DB_PORT' '5432'
 $dbUser = Get-EnvValue 'DB_USER' 'asagity'
 $dbPassword = Get-EnvValue 'DB_PASSWORD' 'example_password'
 $dbName = Get-EnvValue 'DB_NAME' 'asagity_db'
-$redisPort = Get-EnvValue 'REDIS_PORT' '6379'
-$redisPassword = Get-EnvValue 'REDIS_PASSWORD' ''
+$valkeyPort = Get-EnvValue 'VALKEY_PORT' '6379'
+$valkeyPassword = Get-EnvValue 'VALKEY_PASSWORD' ''
 
 function Install-Docker {
-    Write-Host "Installing PostgreSQL + Redis via Docker..." -ForegroundColor Yellow
+    Write-Host "Installing PostgreSQL + Valkey via Docker..." -ForegroundColor Yellow
 
     Set-Location $composeDir
 
@@ -96,7 +96,7 @@ function Install-Docker {
 }
 
 function Install-Podman {
-    Write-Host "Installing PostgreSQL + Redis via Podman..." -ForegroundColor Yellow
+    Write-Host "Installing PostgreSQL + Valkey via Podman..." -ForegroundColor Yellow
 
     Set-Location $podmanDir
 
@@ -114,15 +114,15 @@ function Install-Podman {
                 -v asagity_postgres_data:/var/lib/postgresql/data `
                 postgres:18.3-alpine3.23
 
-            $redisArgs = "redis-server --appendonly yes"
-            if (-not [string]::IsNullOrWhiteSpace($redisPassword)) {
-                $redisArgs = "redis-server --requirepass $redisPassword --appendonly yes"
+            $valkeyArgs = "valkey-server --appendonly yes"
+            if (-not [string]::IsNullOrWhiteSpace($valkeyPassword)) {
+                $valkeyArgs = "valkey-server --requirepass $valkeyPassword --appendonly yes"
             }
-            podman run -d --name asagity_redis `
-                -e REDIS_PASSWORD="$redisPassword" `
-                -p "${redisPort}:6379" `
-                -v asagity_redis_data:/data `
-                redis:8.6.2-alpine sh -c $redisArgs
+            podman run -d --name asagity_valkey `
+                -e VALKEY_PASSWORD="$valkeyPassword" `
+                -p "${valkeyPort}:6379" `
+                -v asagity_valkey_data:/data `
+                valkey:9.2.1-alpine sh -c $valkeyArgs
         }
         Write-Host ""
         Write-Host "Podman containers started!" -ForegroundColor Green
@@ -133,7 +133,7 @@ function Install-Podman {
 }
 
 function Install-Native {
-    Write-Host "Installing PostgreSQL + Redis on local host..." -ForegroundColor Yellow
+    Write-Host "Installing PostgreSQL + Valkey on local host..." -ForegroundColor Yellow
     Write-Host ""
 
     if (-not (Test-Command 'pg_isready')) {
@@ -144,21 +144,21 @@ function Install-Native {
         exit 1
     }
 
-    if (-not (Test-Command 'redis-cli')) {
-        Write-Host "Please install Redis first:" -ForegroundColor Red
-        Write-Host "  Windows: Download from https://redis.io/download/"
-        Write-Host "  Ubuntu:  sudo apt install redis-server"
-        Write-Host "  macOS:   brew install redis"
+    if (-not (Test-Command 'valkey-cli')) {
+        Write-Host "Please install Valkey first:" -ForegroundColor Red
+        Write-Host "  Windows: Download from https://valkey.io/download/"
+        Write-Host "  Ubuntu:  sudo apt install valkey-server"
+        Write-Host "  macOS:   brew install valkey"
         exit 1
     }
 
-    Write-Host "PostgreSQL and Redis are installed." -ForegroundColor Green
+    Write-Host "PostgreSQL and Valkey are installed." -ForegroundColor Green
     Write-Host ""
     Write-Host "Please start services manually and create database:" -ForegroundColor Yellow
     Write-Host "  psql -U postgres -c \"CREATE USER $dbUser WITH PASSWORD '$dbPassword';\"" -ForegroundColor Gray
     Write-Host "  psql -U postgres -c \"CREATE DATABASE $dbName OWNER $dbUser;\"" -ForegroundColor Gray
     Write-Host ""
-    Write-Host "Local PostgreSQL and Redis are ready!" -ForegroundColor Green
+    Write-Host "Local PostgreSQL and Valkey are ready!" -ForegroundColor Green
 }
 
 switch ($Method) {
@@ -174,7 +174,7 @@ Write-Host "===============================================" -ForegroundColor Gr
 Write-Host ""
 Write-Host "Connection info:" -ForegroundColor Cyan
 Write-Host "  PostgreSQL: $dbHost`:$dbPort ($dbName)" -ForegroundColor White
-Write-Host "  Redis:      $dbHost`:$redisPort" -ForegroundColor White
+Write-Host "  Valkey:      $dbHost`:$valkeyPort" -ForegroundColor White
 Write-Host "  User:       $dbUser" -ForegroundColor White
 Write-Host ""
-Write-Host "Next step: cd $projectRoot\core; go run ." -ForegroundColor Yellow
+Write-Host "Next step: cd $projectRoot\core\src\Verse.Engine; go run ./cmd/verse-engine" -ForegroundColor Yellow

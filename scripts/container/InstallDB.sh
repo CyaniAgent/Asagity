@@ -63,11 +63,11 @@ db_port="$(read_env_value DB_PORT 5432)"
 db_user="$(read_env_value DB_USER asagity)"
 db_password="$(read_env_value DB_PASSWORD example_password)"
 db_name="$(read_env_value DB_NAME asagity_db)"
-redis_port="$(read_env_value REDIS_PORT 6379)"
-redis_password="$(read_env_value REDIS_PASSWORD '')"
+valkey_port="$(read_env_value VALKEY_PORT 6379)"
+valkey_password="$(read_env_value VALKEY_PASSWORD '')"
 
 install_docker() {
-  echo "Installing PostgreSQL + Redis via Docker..."
+  echo "Installing PostgreSQL + Valkey via Docker..."
   echo
   
   cd "${COMPOSE_DIR}"
@@ -83,7 +83,7 @@ install_docker() {
 }
 
 install_podman() {
-  echo "Installing PostgreSQL + Redis via Podman..."
+  echo "Installing PostgreSQL + Valkey via Podman..."
   echo
   
   cd "${PROJECT_ROOT}/container/podman"
@@ -103,18 +103,18 @@ install_podman() {
         -v asagity_postgres_data:/var/lib/postgresql/data \
         postgres:18.3-alpine3.23
       
-      if [[ -n "${redis_password}" ]]; then
-        redis_args="redis-server --requirepass '${redis_password}' --appendonly yes"
+      if [[ -n "${valkey_password}" ]]; then
+        valkey_args="valkey-server --requirepass '${valkey_password}' --appendonly yes"
       else
-        redis_args="redis-server --appendonly yes"
+        valkey_args="valkey-server --appendonly yes"
       fi
       
       podman run -d \
-        --name asagity_redis \
-        -e REDIS_PASSWORD="${redis_password}" \
-        -p "${redis_port}:6379" \
-        -v asagity_redis_data:/data \
-        redis:8.6.2-alpine sh -c "${redis_args}"
+        --name asagity_valkey \
+        -e VALKEY_PASSWORD="${valkey_password}" \
+        -p "${valkey_port}:6379" \
+        -v asagity_valkey_data:/data \
+        valkey:9.2.1-alpine sh -c "${valkey_args}"
     fi
     echo
     echo "Podman containers started!"
@@ -125,7 +125,7 @@ install_podman() {
 }
 
 install_native() {
-  echo "Installing PostgreSQL + Redis on local host..."
+  echo "Installing PostgreSQL + Valkey on local host..."
   echo
   
   if command -v pg_isready &> /dev/null; then
@@ -138,13 +138,13 @@ install_native() {
     exit 1
   fi
   
-  if command -v redis-cli &> /dev/null; then
-    echo "Redis is already installed."
+  if command -v valkey-cli &> /dev/null; then
+    echo "Valkey is already installed."
   else
-    echo "Please install Redis first:"
-    echo "  Ubuntu/Debian: sudo apt install redis-server"
-    echo "  CentOS/RHEL:   sudo yum install redis"
-    echo "  macOS:         brew install redis"
+    echo "Please install Valkey first:"
+    echo "  Ubuntu/Debian: sudo apt install valkey-server"
+    echo "  CentOS/RHEL:   sudo yum install valkey"
+    echo "  macOS:         brew install valkey"
     exit 1
   fi
   
@@ -153,10 +153,10 @@ install_native() {
   
   if command -v systemctl &> /dev/null; then
     sudo systemctl start postgresql
-    sudo systemctl start redis
+    sudo systemctl start valkey
   elif command -v service &> /dev/null; then
     sudo service postgresql start
-    sudo service redis-server start
+    sudo service valkey-server start
   fi
   
   echo
@@ -167,7 +167,7 @@ install_native() {
   sudo -u postgres psql -c "ALTER USER ${db_user} WITH SUPERUSER;" 2>/dev/null || true
   
   echo
-  echo "Local PostgreSQL and Redis are ready!"
+  echo "Local PostgreSQL and Valkey are ready!"
 }
 
 case "${method}" in
@@ -183,7 +183,7 @@ echo "==============================================="
 echo
 echo "Connection info:"
 echo "  PostgreSQL: ${db_host}:${db_port} (${db_name})"
-echo "  Redis:      ${db_host}:${redis_port}"
+echo "  Valkey:      ${db_host}:${valkey_port}"
 echo "  User:       ${db_user}"
 echo
-echo "Next step: cd ${PROJECT_ROOT}/core && go run ."
+echo "Next step: cd ${PROJECT_ROOT}/core/src/Verse.Engine && go run ./cmd/verse-engine"

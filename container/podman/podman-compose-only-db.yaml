@@ -1,17 +1,17 @@
-version: '4.0'
-
 services:
   postgres:
-    image: docker.io/library/postgres:alpine
-    container_name: asagity_postgres
+    image: docker.io/library/postgres:19.0-alpine3.24
+    container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_postgres
+    env_file:
+      - ./podman.env
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-asagity}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-example_password}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}"
       POSTGRES_DB: ${POSTGRES_DB:-asagity_db}
       PGDATA: /var/lib/postgresql/data/pgdata
       TZ: ${TZ:-Asia/Shanghai}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -20,31 +20,48 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - verse.net
     labels:
       app: asagity
       service: postgres
 
-  redis:
-    image: docker.io/library/valkey:alpine
-    container_name: asagity_valkey
+  valkey:
+    image: docker.io/library/valkey:9.2.1-alpine
+    container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_valkey
+    env_file:
+      - ./podman.env
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}
     command: >
-      sh -c 'valkey-server --appendonly yes $$([ -z "$$REDIS_PASSWORD" ] || echo "--requirepass $$REDIS_PASSWORD")'
+      sh -c 'valkey-server --appendonly yes $$([ -z "$$VALKEY_PASSWORD" ] || echo "--requirepass $$VALKEY_PASSWORD")'
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
     volumes:
       - valkey_data:/data
     healthcheck:
-      test: ["CMD", "valkey-cli", "-a", "${REDIS_PASSWORD:-}", "ping"]
+      test: ["CMD", "valkey-cli", "-a", "${VALKEY_PASSWORD:-}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - verse.net
     labels:
       app: asagity
       service: valkey
 
+networks:
+  verse.net:
+    name: verse.net
+    driver: bridge
+
 volumes:
   postgres_data:
-    name: asagity_postgres_data
+    name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_postgres_data
   valkey_data:
-    name: asagity_valkey_data
+    name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_valkey_data

@@ -1,22 +1,21 @@
 # Asagity Podman Compose Configuration
 # Usage: podman compose -f container/podman/podman-compose.yaml up -d
-
-version: "3.8"
+# All services share the external-style network `verse.net` with Docker Compose.
 
 services:
   postgres:
-    image: postgres:alpine
-    container_name: asagity_postgres
+    image: docker.io/library/postgres:19.0-alpine3.24
+    container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_postgres
     env_file:
-      - ./container/podman/podman.env
+      - ./podman.env
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-asagity}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-example_password}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}"
       POSTGRES_DB: ${POSTGRES_DB:-asagity_db}
       PGDATA: /var/lib/postgresql/data/pgdata
       TZ: ${TZ:-Asia/Shanghai}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -27,50 +26,72 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    networks:
+      - verse.net
     labels:
       app: asagity
       service: postgres
 
-  redis:
-    image: valkey:alpine
-    container_name: asagity_valkey
+  valkey:
+    image: docker.io/library/valkey:9.2.1-alpine
+    container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_valkey
     env_file:
-      - ./container/podman/podman.env
+      - ./podman.env
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}
     command: >
-      sh -c 'valkey-server --appendonly yes $$([ -z "$$REDIS_PASSWORD" ] || echo "--requirepass $$REDIS_PASSWORD")'
+      sh -c 'valkey-server --appendonly yes $$([ -z "$$VALKEY_PASSWORD" ] || echo "--requirepass $$VALKEY_PASSWORD")'
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
     volumes:
       - valkey_data:/data
     healthcheck:
-      test: ["CMD", "valkey-cli", "-a", "${REDIS_PASSWORD:-}", "ping"]
+      test: ["CMD", "valkey-cli", "-a", "${VALKEY_PASSWORD:-}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    networks:
+      - verse.net
     labels:
       app: asagity
       service: valkey
 
   asagity:
-    image: docker.io/library/golang:1.23-alpine
-    container_name: asagity_api
-    command: sh -c "apk add --no-cache git && cd /app && go run ."
-    working_dir: /app
+    build:
+      context: ../../
+      dockerfile: container/docker/Dockerfile
+      # Optional China mirror overrides; same args as Docker Compose.
+      args:
+        MIRROR: ${MIRROR:-official}
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+        ALPINE_MIRROR: ${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+        NUGET_SOURCE: ${NUGET_SOURCE:-https://api.nuget.org/v3/index.json}
+        GO_BASE_IMAGE: ${GO_BASE_IMAGE:-golang:1.27.4-alpine}
+        NODE_BASE_IMAGE: ${NODE_BASE_IMAGE:-node:26-alpine}
+        DOTNET_SDK_IMAGE: ${DOTNET_SDK_IMAGE:-mcr.microsoft.com/dotnet/sdk:10.0-alpine}
+        DOTNET_ASPNET_IMAGE: ${DOTNET_ASPNET_IMAGE:-mcr.microsoft.com/dotnet/aspnet:10.0-alpine}
+    container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_app
     env_file:
-      - ./container/podman/podman.env
+      - ./podman.env
     environment:
       SERVER_PORT: ${SERVER_PORT:-2048}
+      VERSE_API_PORT: ${VERSE_API_PORT:-2050}
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_USER: ${POSTGRES_USER:-asagity}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-example_password}
+      DB_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}"
       DB_NAME: ${POSTGRES_DB:-asagity_db}
-      REDIS_ADDR: redis:6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
-      JWT_SECRET: ${JWT_SECRET:-asagity_secret_miku_39}
+      VALKEY_ADDR: valkey:6379
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET must be set to a strong value}"
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:2000,http://127.0.0.1:2000}
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-http://localhost:2000,http://127.0.0.1:2000}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      APP_VERSION: ${APP_VERSION:-dev}
       DRIVE_STORAGE_PATH: /app/storage/drive
       # Host system info for Podman
       HOST_HOSTNAME: ${HOST_HOSTNAME:-}
@@ -81,38 +102,44 @@ services:
       HOST_MEMORY: ${HOST_MEMORY:-}
       TZ: ${TZ:-Asia/Shanghai}
     ports:
-      - "${SERVER_PORT:-2048}:${SERVER_PORT:-2048}"
+      - "${WEB_PORT:-2000}:2000"
+      - "${SERVER_PORT:-2048}:2048"
+      - "${VERSE_API_PORT:-2050}:2050"
     volumes:
       - asagity_storage:/app/storage
-      - ../../:/app
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
+      valkey:
         condition: service_healthy
     restart: unless-stopped
+    init: true
     security_opt:
       - no-new-privileges:true
+    networks:
+      - verse.net
     labels:
       app: asagity
-      service: api
+      service: webapp
+
+networks:
+  verse.net:
+    name: verse.net
+    driver: bridge
 
 volumes:
   postgres_data:
+    name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_postgres_data
     driver: local
     labels:
       app: asagity
   valkey_data:
+    name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_valkey_data
     driver: local
     labels:
       app: asagity
   asagity_storage:
+    name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_storage_data
     driver: local
-    labels:
-      app: asagity
-
-networks:
-  default:
-    driver: bridge
     labels:
       app: asagity

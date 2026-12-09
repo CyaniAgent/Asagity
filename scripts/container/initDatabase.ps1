@@ -25,7 +25,7 @@ function Write-Env {
     param(
         [string]$Tz, [string]$ServerPort, [string]$WebPort,
         [string]$DbHost, [string]$DbPort, [string]$DbUser, [string]$DbPassword, [string]$DbName,
-        [string]$RedisHost, [string]$RedisPort, [string]$RedisPassword, [string]$RedisDb,
+        [string]$ValkeyHost, [string]$ValkeyPort, [string]$ValkeyPassword, [string]$ValkeyDb,
         [string]$JwtSecret, [string]$DriveStoragePath
     )
 
@@ -49,12 +49,12 @@ function Write-Env {
         "POSTGRES_PASSWORD=$DbPassword",
         "POSTGRES_DB=$DbName",
         "",
-        "# Redis",
-        "REDIS_HOST=$RedisHost",
-        "REDIS_ADDR=$RedisHost`:$RedisPort",
-        "REDIS_PASSWORD=$RedisPassword",
-        "REDIS_DB=$RedisDb",
-        "REDIS_PORT=$RedisPort",
+        "# Valkey",
+        "VALKEY_HOST=$ValkeyHost",
+        "VALKEY_ADDR=$ValkeyHost`:$ValkeyPort",
+        "VALKEY_PASSWORD=$ValkeyPassword",
+        "VALKEY_DB=$ValkeyDb",
+        "VALKEY_PORT=$ValkeyPort",
         "",
         "# Security",
         "JWT_SECRET=$JwtSecret",
@@ -93,10 +93,10 @@ function Create-Database {
     $dbUser = 'asagity'
     $dbPassword = 'example_password'
     $dbName = 'asagity_db'
-    $redisHost = '127.0.0.1'
-    $redisPort = '6379'
-    $redisPassword = ''
-    $redisDb = '0'
+    $valkeyHost = '127.0.0.1'
+    $valkeyPort = '6379'
+    $valkeyPassword = ''
+    $valkeyDb = '0'
     $serverPort = '2048'
     $webPort = '2000'
     $tz = 'Asia/Shanghai'
@@ -105,7 +105,7 @@ function Create-Database {
 
     Write-Host "Default configuration:" -ForegroundColor Yellow
     Write-Host "  PostgreSQL: $dbHost`:$dbPort ($dbUser/$dbName)" -ForegroundColor White
-    Write-Host "  Redis:      $redisHost`:$redisPort" -ForegroundColor White
+    Write-Host "  Valkey:      $valkeyHost`:$valkeyPort" -ForegroundColor White
     Write-Host "  API Server: $serverPort" -ForegroundColor White
     Write-Host "  Web Front:  $webPort" -ForegroundColor White
     Write-Host ""
@@ -122,17 +122,17 @@ function Create-Database {
         $dbUser = Prompt-Value "PostgreSQL user" $dbUser
         $dbPassword = Prompt-Value "PostgreSQL password" $dbPassword
         $dbName = Prompt-Value "PostgreSQL database" $dbName
-        $redisHost = Prompt-Value "Redis host" $redisHost
-        $redisPort = Prompt-Value "Redis port" $redisPort
-        $redisPassword = Prompt-Value "Redis password (empty = none)" $redisPassword
-        $redisDb = Prompt-Value "Redis database index" $redisDb
+        $valkeyHost = Prompt-Value "Valkey host" $valkeyHost
+        $valkeyPort = Prompt-Value "Valkey port" $valkeyPort
+        $valkeyPassword = Prompt-Value "Valkey password (empty = none)" $valkeyPassword
+        $valkeyDb = Prompt-Value "Valkey database index" $valkeyDb
         $serverPort = Prompt-Value "API server port" $serverPort
         $webPort = Prompt-Value "Web frontend port" $webPort
         $tz = Prompt-Value "Timezone" $tz
         $driveStoragePath = Prompt-Value "Storage path" $driveStoragePath
     }
 
-    Write-Env $tz $serverPort $webPort $dbHost $dbPort $dbUser $dbPassword $dbName $redisHost $redisPort $redisPassword $redisDb $jwtSecret $driveStoragePath
+    Write-Env $tz $serverPort $webPort $dbHost $dbPort $dbUser $dbPassword $dbName $valkeyHost $valkeyPort $valkeyPassword $valkeyDb $jwtSecret $driveStoragePath
 
     Write-Host ""
     Write-Host "[OK] Configuration written to $envFile" -ForegroundColor Green
@@ -141,11 +141,11 @@ function Create-Database {
     Set-Location $composeDir
 
     if (Test-Path "docker-compose-only-db.yaml") {
-        Write-Host "Starting PostgreSQL and Redis containers..." -ForegroundColor Yellow
+        Write-Host "Starting PostgreSQL and Valkey containers..." -ForegroundColor Yellow
         docker compose -f docker-compose-only-db.yaml up -d
     } elseif (Test-Path "docker-compose.yaml") {
         Write-Host "Starting with full stack..." -ForegroundColor Yellow
-        docker compose up -d postgres redis
+        docker compose up -d postgres valkey
     }
 
     Write-Host "Waiting for database to be ready..." -ForegroundColor Yellow
@@ -169,19 +169,19 @@ function Verify-Database {
     $dbUser = Get-EnvValue 'DB_USER' 'asagity'
     $dbPassword = Get-EnvValue 'DB_PASSWORD' 'example_password'
     $dbName = Get-EnvValue 'DB_NAME' 'asagity_db'
-    $redisHost = Get-EnvValue 'REDIS_HOST' '127.0.0.1'
-    $redisPort = Get-EnvValue 'REDIS_PORT' '6379'
-    $redisPassword = Get-EnvValue 'REDIS_PASSWORD' ''
+    $valkeyHost = Get-EnvValue 'VALKEY_HOST' '127.0.0.1'
+    $valkeyPort = Get-EnvValue 'VALKEY_PORT' '6379'
+    $valkeyPassword = Get-EnvValue 'VALKEY_PASSWORD' ''
 
     $postgresOk = $false
-    $redisOk = $false
+    $valkeyOk = $false
 
     Write-Host "Detecting container status..." -ForegroundColor Yellow
     Write-Host "-------------------------------------------" -ForegroundColor Gray
 
     if (Get-Command docker -ErrorAction SilentlyContinue) {
         $pgContainer = docker ps --format '{{.Names}}' | Where-Object { $_ -match 'postgres|asagity.*postgres' } | Select-Object -First 1
-        $rdContainer = docker ps --format '{{.Names}}' | Where-Object { $_ -match 'redis|asagity.*redis' } | Select-Object -First 1
+        $rdContainer = docker ps --format '{{.Names}}' | Where-Object { $_ -match 'valkey|asagity.*valkey' } | Select-Object -First 1
 
         if ($pgContainer) {
             Write-Host "Found PostgreSQL container: $pgContainer" -ForegroundColor Cyan
@@ -191,14 +191,14 @@ function Verify-Database {
         }
 
         if ($rdContainer) {
-            Write-Host "Found Redis container: $rdContainer" -ForegroundColor Cyan
-            if ([string]::IsNullOrWhiteSpace($redisPassword)) {
-                if (docker exec $rdContainer redis-cli ping 2>$null -match "PONG") {
-                    $redisOk = $true
+            Write-Host "Found Valkey container: $rdContainer" -ForegroundColor Cyan
+            if ([string]::IsNullOrWhiteSpace($valkeyPassword)) {
+                if (docker exec $rdContainer valkey-cli ping 2>$null -match "PONG") {
+                    $valkeyOk = $true
                 }
             } else {
-                if (docker exec $rdContainer redis-cli -a $redisPassword ping 2>$null -match "PONG") {
-                    $redisOk = $true
+                if (docker exec $rdContainer valkey-cli -a $valkeyPassword ping 2>$null -match "PONG") {
+                    $valkeyOk = $true
                 }
             }
         }
@@ -218,27 +218,27 @@ function Verify-Database {
         }
     }
 
-    if (-not $redisOk) {
-        if (Get-Command redis-cli -ErrorAction SilentlyContinue) {
-            if ([string]::IsNullOrWhiteSpace($redisPassword)) {
-                $redisResult = redis-cli -h $redisHost -p $redisPort ping 2>$null
+    if (-not $valkeyOk) {
+        if (Get-Command valkey-cli -ErrorAction SilentlyContinue) {
+            if ([string]::IsNullOrWhiteSpace($valkeyPassword)) {
+                $valkeyResult = valkey-cli -h $valkeyHost -p $valkeyPort ping 2>$null
             } else {
-                $redisResult = redis-cli -h $redisHost -p $redisPort -a $redisPassword ping 2>$null
+                $valkeyResult = valkey-cli -h $valkeyHost -p $valkeyPort -a $valkeyPassword ping 2>$null
             }
-            if ($redisResult -match "PONG") {
-                Write-Host "[OK] Redis connection successful" -ForegroundColor Green
-                $redisOk = $true
+            if ($valkeyResult -match "PONG") {
+                Write-Host "[OK] Valkey connection successful" -ForegroundColor Green
+                $valkeyOk = $true
             } else {
-                Write-Host "[FAIL] Redis connection failed" -ForegroundColor Red
+                Write-Host "[FAIL] Valkey connection failed" -ForegroundColor Red
             }
         } else {
-            Write-Host "[SKIP] redis-cli not available" -ForegroundColor Gray
+            Write-Host "[SKIP] valkey-cli not available" -ForegroundColor Gray
         }
     }
 
     Write-Host "-------------------------------------------" -ForegroundColor Gray
 
-    if ($postgresOk -and $redisOk) {
+    if ($postgresOk -and $valkeyOk) {
         Write-Host ""
         Write-Host "[OK] All database services verified!" -ForegroundColor Green
         Write-Host ""
@@ -246,7 +246,7 @@ function Verify-Database {
         Write-Host "  Ready to start Asagity!" -ForegroundColor Green
         Write-Host "===============================================" -ForegroundColor Green
         Write-Host ""
-        Write-Host "Run: cd $projectRoot\core; go run ." -ForegroundColor Yellow
+        Write-Host "Run: cd $projectRoot\core\src\Verse.Engine; go run ./cmd/verse-engine" -ForegroundColor Yellow
         return $true
     } else {
         Write-Host ""
@@ -268,7 +268,7 @@ function Verify-Database {
 Show-Banner
 
 Write-Host "Select function:" -ForegroundColor Yellow
-Write-Host "  1) Create Database    - Setup PostgreSQL + Redis containers" -ForegroundColor White
+Write-Host "  1) Create Database    - Setup PostgreSQL + Valkey containers" -ForegroundColor White
 Write-Host "  2) Verify Database    - Test connection and verify services" -ForegroundColor White
 Write-Host "  3) Both              - Create then verify" -ForegroundColor White
 Write-Host "  4) Exit" -ForegroundColor White

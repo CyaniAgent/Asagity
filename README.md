@@ -53,9 +53,11 @@ Asagity is built as a symmetric Monorepo, separating the client layer from the s
 - [.NET SDK](https://dotnet.microsoft.com/) (v10)
 - Docker or Podman
 
-### 1. Setup Infrastructure
+### 1. Start the full stack (Docker / Podman)
 
-Clone the repository, create the env file, and spin up PostgreSQL and Valkey using Docker or Podman:
+Clone the repository, create the env file with a strong `POSTGRES_PASSWORD` and `JWT_SECRET`,
+then bring up the whole stack (PostgreSQL, Valkey, Go Engine, .NET services, and the web UI)
+with Docker or Podman. Compose runs all services; no separate local backend is required:
 
 ```bash
 git clone https://github.com/CyaniAgent/Asagity.git

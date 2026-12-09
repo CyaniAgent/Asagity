@@ -36,10 +36,10 @@ write_env() {
   local db_user="$6"
   local db_password="$7"
   local db_name="$8"
-  local redis_host="$9"
-  local redis_port="${10}"
-  local redis_password="${11}"
-  local redis_db="${12}"
+  local valkey_host="$9"
+  local valkey_port="${10}"
+  local valkey_password="${11}"
+  local valkey_db="${12}"
   local jwt_secret="${13}"
   local drive_storage_path="${14}"
 
@@ -63,12 +63,12 @@ POSTGRES_USER=${db_user}
 POSTGRES_PASSWORD=${db_password}
 POSTGRES_DB=${db_name}
 
-# Redis
-REDIS_HOST=${redis_host}
-REDIS_ADDR=${redis_host}:${redis_port}
-REDIS_PASSWORD=${redis_password}
-REDIS_DB=${redis_db}
-REDIS_PORT=${redis_port}
+# Valkey
+VALKEY_HOST=${valkey_host}
+VALKEY_ADDR=${valkey_host}:${valkey_port}
+VALKEY_PASSWORD=${valkey_password}
+VALKEY_DB=${valkey_db}
+VALKEY_PORT=${valkey_port}
 
 # Security
 JWT_SECRET=${jwt_secret}
@@ -115,10 +115,10 @@ create_database() {
   db_user="asagity"
   db_password="example_password"
   db_name="asagity_db"
-  redis_host="127.0.0.1"
-  redis_port="6379"
-  redis_password=""
-  redis_db="0"
+  valkey_host="127.0.0.1"
+  valkey_port="6379"
+  valkey_password=""
+  valkey_db="0"
   server_port="2048"
   web_port="2000"
   tz="Asia/Shanghai"
@@ -127,7 +127,7 @@ create_database() {
 
   echo "Default configuration:"
   echo "  PostgreSQL: ${db_host}:${db_port} (${db_user}/${db_name})"
-  echo "  Redis:      ${redis_host}:${redis_port}"
+  echo "  Valkey:      ${valkey_host}:${valkey_port}"
   echo "  API Server: ${server_port}"
   echo "  Web Front:  ${web_port}"
   echo
@@ -141,10 +141,10 @@ create_database() {
     db_user=$(prompt_value "PostgreSQL user" "${db_user}")
     db_password=$(prompt_value "PostgreSQL password" "${db_password}")
     db_name=$(prompt_value "PostgreSQL database" "${db_name}")
-    redis_host=$(prompt_value "Redis host" "${redis_host}")
-    redis_port=$(prompt_value "Redis port" "${redis_port}")
-    redis_password=$(prompt_value "Redis password (empty = none)" "${redis_password}")
-    redis_db=$(prompt_value "Redis database index" "${redis_db}")
+    valkey_host=$(prompt_value "Valkey host" "${valkey_host}")
+    valkey_port=$(prompt_value "Valkey port" "${valkey_port}")
+    valkey_password=$(prompt_value "Valkey password (empty = none)" "${valkey_password}")
+    valkey_db=$(prompt_value "Valkey database index" "${valkey_db}")
     server_port=$(prompt_value "API server port" "${server_port}")
     web_port=$(prompt_value "Web frontend port" "${web_port}")
     tz=$(prompt_value "Timezone" "${tz}")
@@ -153,7 +153,7 @@ create_database() {
 
   write_env "${tz}" "${server_port}" "${web_port}" \
             "${db_host}" "${db_port}" "${db_user}" "${db_password}" "${db_name}" \
-            "${redis_host}" "${redis_port}" "${redis_password}" "${redis_db}" \
+            "${valkey_host}" "${valkey_port}" "${valkey_password}" "${valkey_db}" \
             "${jwt_secret}" "${drive_storage_path}"
 
   echo
@@ -163,11 +163,11 @@ create_database() {
   cd "${COMPOSE_DIR}"
 
   if [[ -f "docker-compose-only-db.yaml" ]]; then
-    echo_info "Starting PostgreSQL and Redis containers..."
+    echo_info "Starting PostgreSQL and Valkey containers..."
     docker compose -f docker-compose-only-db.yaml up -d
   elif [[ -f "docker-compose.yaml" ]]; then
     echo_info "Starting with full stack..."
-    docker compose up -d postgres redis
+    docker compose up -d postgres valkey
   fi
 
   echo_info "Waiting for database to be ready..."
@@ -191,19 +191,19 @@ verify_database() {
   db_user=$(read_env_value DB_USER "asagity")
   db_password=$(read_env_value DB_PASSWORD "example_password")
   db_name=$(read_env_value DB_NAME "asagity_db")
-  redis_host=$(read_env_value REDIS_HOST "127.0.0.1")
-  redis_port=$(read_env_value REDIS_PORT "6379")
-  redis_password=$(read_env_value REDIS_PASSWORD "")
+  valkey_host=$(read_env_value VALKEY_HOST "127.0.0.1")
+  valkey_port=$(read_env_value VALKEY_PORT "6379")
+  valkey_password=$(read_env_value VALKEY_PASSWORD "")
 
   postgres_ok=false
-  redis_ok=false
+  valkey_ok=false
 
   echo_info "Detecting container status..."
   echo "-------------------------------------------"
 
   if command -v docker &> /dev/null; then
     pg_container=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E 'postgres|asagity.*postgres' | head -1)
-    rd_container=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E 'redis|asagity.*redis' | head -1)
+    rd_container=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E 'valkey|asagity.*valkey' | head -1)
 
     if [[ -n "${pg_container}" ]]; then
       echo_info "Found PostgreSQL container: ${pg_container}"
@@ -213,14 +213,14 @@ verify_database() {
     fi
 
     if [[ -n "${rd_container}" ]]; then
-      echo_info "Found Redis container: ${rd_container}"
-      if [[ -n "${redis_password}" ]]; then
-        if docker exec "${rd_container}" redis-cli -a "${redis_password}" ping 2>/dev/null | grep -q PONG; then
-          redis_ok=true
+      echo_info "Found Valkey container: ${rd_container}"
+      if [[ -n "${valkey_password}" ]]; then
+        if docker exec "${rd_container}" valkey-cli -a "${valkey_password}" ping 2>/dev/null | grep -q PONG; then
+          valkey_ok=true
         fi
       else
-        if docker exec "${rd_container}" redis-cli ping 2>/dev/null | grep -q PONG; then
-          redis_ok=true
+        if docker exec "${rd_container}" valkey-cli ping 2>/dev/null | grep -q PONG; then
+          valkey_ok=true
         fi
       fi
     fi
@@ -239,31 +239,31 @@ verify_database() {
     fi
   fi
 
-  if [[ "${redis_ok}" == "false" ]]; then
-    if command -v redis-cli &> /dev/null; then
-      if [[ -n "${redis_password}" ]]; then
-        if redis-cli -h "${redis_host}" -p "${redis_port}" -a "${redis_password}" ping 2>/dev/null | grep -q PONG; then
-          echo_ok "Redis connection successful"
-          redis_ok=true
+  if [[ "${valkey_ok}" == "false" ]]; then
+    if command -v valkey-cli &> /dev/null; then
+      if [[ -n "${valkey_password}" ]]; then
+        if valkey-cli -h "${valkey_host}" -p "${valkey_port}" -a "${valkey_password}" ping 2>/dev/null | grep -q PONG; then
+          echo_ok "Valkey connection successful"
+          valkey_ok=true
         else
-          echo_fail "Redis authentication failed"
+          echo_fail "Valkey authentication failed"
         fi
       else
-        if redis-cli -h "${redis_host}" -p "${redis_port}" ping 2>/dev/null | grep -q PONG; then
-          echo_ok "Redis connection successful"
-          redis_ok=true
+        if valkey-cli -h "${valkey_host}" -p "${valkey_port}" ping 2>/dev/null | grep -q PONG; then
+          echo_ok "Valkey connection successful"
+          valkey_ok=true
         else
-          echo_fail "Redis connection failed"
+          echo_fail "Valkey connection failed"
         fi
       fi
     else
-      echo_info "redis-cli not available"
+      echo_info "valkey-cli not available"
     fi
   fi
 
   echo "-------------------------------------------"
 
-  if [[ "${postgres_ok}" == "true" ]] && [[ "${redis_ok}" == "true" ]]; then
+  if [[ "${postgres_ok}" == "true" ]] && [[ "${valkey_ok}" == "true" ]]; then
     echo
     echo_ok "All database services verified!"
     echo
@@ -271,7 +271,7 @@ verify_database() {
     echo -e "${GREEN}  Ready to start Asagity!${NC}"
     echo -e "${GREEN}===============================================${NC}"
     echo
-    echo "Run: cd ${PROJECT_ROOT}/core && go run ."
+    echo "Run: cd ${PROJECT_ROOT}/core/src/Verse.Engine && go run ./cmd/verse-engine"
     return 0
   else
     echo
@@ -292,7 +292,7 @@ verify_database() {
 show_banner
 
 echo "Select function:"
-echo "  1) Create Database    - Setup PostgreSQL + Redis containers"
+echo "  1) Create Database    - Setup PostgreSQL + Valkey containers"
 echo "  2) Verify Database    - Test connection and verify services"
 echo "  3) Both              - Create then verify"
 echo "  4) Exit"

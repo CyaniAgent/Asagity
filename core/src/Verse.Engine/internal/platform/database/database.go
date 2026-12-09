@@ -290,44 +290,47 @@ func findProjectRoot() (string, error) {
 }
 
 func detectComposeCommand() ([]string, error) {
-	if err := exec.Command("docker", "compose", "version").Run(); err == nil {
-		if err := exec.Command("docker", "info").Run(); err != nil {
-			return nil, fmt.Errorf("docker daemon is not available: %w", err)
-		}
-
-		return []string{"docker", "compose"}, nil
+	// Compose v2 (`docker compose`) is the only supported entrypoint. The
+	// deprecated standalone `docker-compose` v1 binary is no longer probed.
+	if err := exec.Command("docker", "compose", "version").Run(); err != nil {
+		return nil, fmt.Errorf("docker compose v2 is required for self-healing: %w", err)
 	}
-
-	if err := exec.Command("docker-compose", "version").Run(); err == nil {
-		if err := exec.Command("docker", "info").Run(); err != nil {
-			return nil, fmt.Errorf("docker daemon is not available: %w", err)
-		}
-
-		return []string{"docker-compose"}, nil
+	if err := exec.Command("docker", "info").Run(); err != nil {
+		return nil, fmt.Errorf("docker daemon is not available: %w", err)
 	}
+	return []string{"docker", "compose"}, nil
+}
 
-	return nil, errors.New("docker compose command was not found")
+// composeServiceNames returns the services started by the self-healing path.
+// It can be overridden with a space-separated list, e.g. when a deployment
+// renames the cache service.
+func composeServiceNames() []string {
+	if raw := strings.TrimSpace(os.Getenv("ASAGITY_COMPOSE_SERVICES")); raw != "" {
+		return strings.Fields(raw)
+	}
+	return []string{"postgres", "valkey"}
 }
 
 func runComposeUp(projectRoot string, baseCommand []string) error {
 	if len(baseCommand) == 0 {
 		return errors.New("compose command is empty")
 	}
-	// 只允许 detectComposeCommand 产出的两个已知二进制，杜绝任意命令执行（gosec G204）。
-	switch baseCommand[0] {
-	case "docker", "docker-compose":
-	default:
+	// Only the fixed binary returned by detectComposeCommand is allowed, to
+	// avoid arbitrary command execution (gosec G204).
+	if baseCommand[0] != "docker" {
 		return fmt.Errorf("unsupported compose command: %q", baseCommand[0])
 	}
 	args := append([]string{}, baseCommand[1:]...)
-	args = append(args, "up", "-d", "postgres", "redis")
+	args = append(args, "up", "-d")
+	args = append(args, composeServiceNames()...)
 
-	// #nosec G204 -- executable is restricted to the allowlist above; args are fixed literals.
+	// #nosec G204 -- executable is restricted to the allowlist above; args come
+	// from fixed literals or an explicitly configured environment variable.
 	cmd := exec.Command(baseCommand[0], args...)
 	cmd.Dir = projectRoot
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("failed to start PostgreSQL/Redis with docker compose: %w: %s", err, strings.TrimSpace(string(output)))
+		return fmt.Errorf("failed to start PostgreSQL/Valkey with docker compose: %w: %s", err, strings.TrimSpace(string(output)))
 	}
 
 	return nil
