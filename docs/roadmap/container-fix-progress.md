@@ -4,8 +4,9 @@
 > 范围：该文档中「§1 容器与部署」与「§4 容器次要项与文档一致性」的全部条目。
 > 状态标记：`[x]` = 代码已修复并验证；`[ ]` = 待修复。
 > 本文只跟踪进度；缺陷原文与验收标准以上述 fix-plan 文档为准。
-> **后端管理只以 `versetool`（`core/src/Verse.Cli`）为准；`scripts/appmgr` 已弃用**
-> （见 `scripts/appmgr/DEPRECATED.md`），其容器相关修复不再维护。
+> **后端管理只以 `versetool`（`core/src/Verse.Cli`）为准；`scripts/appmgr` 已弃用并删除**
+> （原弃用说明随目录一起移除，参见 `CODE_WIKI.md` 与 `container/README.md`），
+> 其容器相关修复不再维护。
 
 ---
 
