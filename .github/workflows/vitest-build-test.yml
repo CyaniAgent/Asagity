@@ -150,3 +150,20 @@ jobs:
         if: ${{ !cancelled() }}
       - run: govulncheck ./...
         if: ${{ !cancelled() }}
+
+  cli-test:
+    name: Verse.Cli tests + NL catalog/E2E
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core/src/Verse.Cli
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: core/src/Verse.Cli/go.mod
+          cache-dependency-path: core/src/Verse.Cli/go.sum
+      # TestCatalogCompleteness fails when the three JSON catalogs drift.
+      - run: go test ./...
+      - run: go build -o bin/versetool ./cmd/verse
+      - run: python3 scripts/nl_e2e.py

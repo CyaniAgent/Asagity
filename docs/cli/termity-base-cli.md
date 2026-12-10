@@ -60,12 +60,21 @@
 | `/app <list\|enable\|disable ...>` | 菜单 10 | |
 | `/db` | 菜单 d) | db status |
 | `/mode [prod\|dev\|dbless]` | 菜单 m) | 切换**本会话**模式，/status 头部实时反映 |
-| `/recent [id]` | （新） | 列出历史 Session；带 id 则展开该会话命令流水 |
+| `/lang [auto\|zh\|en\|ja]` | （新） | 查看或锁定**本会话**回复语言；`auto` 按输入自动识别 |
+| `/recent [id]` | （新） | 列出历史 Session；带 id 则展开该会话命令流水（自然语言输入另存 `nl_raw`/`lang`） |
 | `/help` | （新） | 命令表 + 快捷键 |
 | `/exit` / Ctrl+C / Ctrl+D | 0) exit | Ctrl+C：中断运行中命令 → 断开日志 follow → 退出（分层，见 §3.3） |
 
-- 裸文本（不以 `/` 开头）→ `unknown command` + 最近命令建议（编辑距离）；
-- 未知 `/xxx` → 同上（`/stauts` → "did you mean /status?"）。
+- 裸文本（不以 `/` 开头）→ 进入**自然语言指令解析**（见 §3.2.1）：支持中/英/日三语，精确挖出指令与条件后执行；无法解析时按输入语言给出本地化提示，绝不猜测执行。
+- 未知 `/xxx` → `unknown command` + 最近命令建议（编辑距离，本地化）。
+
+### 3.2.1 自然语言指令（2026-12 落地）
+
+- 无需 `/`：`启动核心引擎` → `/start core`、`跟踪核心引擎日志` → `/logs -f core`、`ステータスを確認` → `/status`。
+- 解析链路在 `internal/termity/nlp`（离线规则 + 三语内嵌词表，零网络零新依赖）；命中后回显 `→ /status（匹配「看状态」）`，并把规范化指令与原始输入一并写入 session。
+- 语言：`auto`（默认）按输入自动判定并用同语言回复；`/lang zh|en|ja` 锁定会话语言；`TERMITY_LANG` 提供初始值。
+- 安全：`destroy` 的 inline 二次确认永远保留，「强制 / force / 強制」措辞只命中同一确认流程，**不会**合成 `-y` 跳过；歧义输入只反问（如 `启动服务`）。
+- `/` 快路径与脚本式 `versetool start dev` 保持原样；完整方案见 [termity-natural-language-commands.md](./termity-natural-language-commands.md) 与 [roadmap](../roadmap/termity-natural-language.md)。
 
 ## 3.3 实时日志流（Supervisor 风格，2026-10-29 增补）
 

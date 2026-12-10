@@ -14,21 +14,38 @@ import (
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/modulemgr"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/process"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/runner"
+	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/termity/nlp"
 )
 
-// Env is the handler environment: config, runner and the mutable session
-// mode (changed by /mode, read by /start /restart /db). The Live hooks are
+// Env is the handler environment: config, runner, the mutable session mode
+// (changed by /mode) and reply language (changed by /lang). The Live hooks are
 // injected by the TUI (nil in tests / plain runs): they receive an already
 // colorized line and push it into the transcript immediately, so long
 // operations stream progress instead of dumping it all at the end.
 type Env struct {
-	Cfg    *config.Config
-	Runner *runner.Runner
-	Mode   mode.Mode
-	st     styles
+	Cfg        *config.Config
+	Runner     *runner.Runner
+	Mode       mode.Mode
+	Lang       nlp.Lang // session preference: auto or a locked language
+	ActiveLang nlp.Lang // language of the current command (set by dispatch)
+	st         styles
 
 	LiveRunner func(line string)      // runner progress ([OK] engine starting...)
 	LiveLog    func(svc, line string) // service log tail lines
+}
+
+// handlerLang returns the language for a handler's user-visible lines.
+func handlerLang(env *Env) nlp.Lang {
+	if env == nil {
+		return nlp.En
+	}
+	if env.ActiveLang != "" && env.ActiveLang != nlp.Auto {
+		return env.ActiveLang
+	}
+	if env.Lang != "" && env.Lang != nlp.Auto {
+		return env.Lang
+	}
+	return nlp.En
 }
 
 // streamRunner runs fn while forwarding every line it prints to LiveRunner.
@@ -144,6 +161,12 @@ func init() {
 			Usage: "/mode [prod|dev|dbless]",
 			Desc:  "show or switch the session mode",
 			Run:   cmdMode,
+		},
+		{
+			Name:  "lang",
+			Usage: "/lang [auto|zh|en|ja]",
+			Desc:  nlp.T("help.lang", nlp.En),
+			Run:   cmdLang,
 		},
 		{
 			Name:  "recent",
@@ -331,7 +354,8 @@ func serviceArg(args []string) (string, bool) {
 }
 
 func invalidUsage(env *Env, usage string) Outcome {
-	return Outcome{OK: false, Lines: []string{env.st.warn.Render("usage: " + usage)}}
+	return Outcome{OK: false, Lines: []string{
+		env.st.warn.Render(nlp.Tf("usage.line", handlerLang(env), usage))}}
 }
 
 // cmdStart implements /start (async; the caller runs it in a goroutine).
@@ -385,7 +409,10 @@ func loggable(svc string) []string {
 
 func cmdStatusLines(_ []string, env *Env) Outcome {
 	st := env.Runner.Status()
-	head := fmt.Sprintf("%-16s %-9s %-7s %-7s %-10s", "SERVICE", "PROCESS", "PORT", "HEALTH", "RSS")
+	lang := handlerLang(env)
+	head := fmt.Sprintf("%-16s %-9s %-7s %-7s %-10s",
+		nlp.T("col.service", lang), nlp.T("col.process", lang),
+		nlp.T("col.port", lang), nlp.T("col.health", lang), nlp.T("col.rss", lang))
 	lines := []string{
 		env.st.dim.Render(head),
 		env.st.dim.Render(strings.Repeat("─", 56)),
@@ -397,7 +424,7 @@ func cmdStatusLines(_ []string, env *Env) Outcome {
 			rss = fmt.Sprintf("%.1f MB", float64(lv.RSSKB)/1024.0)
 		}
 		lines = append(lines, fmt.Sprintf("%s %s %s %s %s",
-			padCell(runner.DisplayName(svc), 16),
+			padCell(localizedService(svc, lang), 16),
 			upDownCell(env.st, lv.Process, 7),
 			upDownCell(env.st, lv.Port, 7),
 			healthCell(env.st, lv.Health, svc, 7),
@@ -436,9 +463,10 @@ func healthCell(st styles, health bool, svc string, width int) string {
 func cmdHealthLines(_ []string, env *Env) Outcome {
 	core := process.HealthOK(env.Runner.EngineURL()+"/healthz", 3*time.Second)
 	service := process.HealthOK(env.Runner.APIURL()+"/healthz", 3*time.Second)
+	lang := handlerLang(env)
 	lines := []string{
-		fmt.Sprintf("%-16s %s (%s/healthz)", runner.DisplayName(runner.Core), upDownCell(env.st, core, 0), env.Runner.EngineURL()),
-		fmt.Sprintf("%-16s %s (%s/healthz)", runner.DisplayName(runner.Service), upDownCell(env.st, service, 0), env.Runner.APIURL()),
+		nlp.Tf("health.line", lang, localizedService(runner.Core, lang), upDownCell(env.st, core, 0), env.Runner.EngineURL()),
+		nlp.Tf("health.line", lang, localizedService(runner.Service, lang), upDownCell(env.st, service, 0), env.Runner.APIURL()),
 	}
 	return Outcome{OK: core, Lines: lines}
 }
@@ -462,6 +490,7 @@ func cmdDoctorLines(_ []string, env *Env) Outcome {
 // Supervisor-style live follow (tail first, then stream new lines until
 // "/logs off" or Ctrl+C).
 func cmdLogsLines(args []string, env *Env) Outcome {
+	lang := handlerLang(env)
 	follow := false
 	if len(args) > 0 && args[0] == "-f" {
 		follow = true
@@ -469,7 +498,7 @@ func cmdLogsLines(args []string, env *Env) Outcome {
 	}
 	if len(args) == 1 && args[0] == "off" {
 		return Outcome{OK: true, Unfollow: true,
-			Lines: []string{env.st.dim.Render("log follow detached")}}
+			Lines: []string{env.st.dim.Render(nlp.T("log.detached", lang))}}
 	}
 	if len(args) != 1 {
 		return invalidUsage(env, "/logs [-f] <core|service|off>")
@@ -485,10 +514,10 @@ func cmdLogsLines(args []string, env *Env) Outcome {
 			// appear when the service boots.
 			return Outcome{OK: true, Follow: []string{key},
 				Lines: []string{env.st.dim.Render(
-					fmt.Sprintf("no log for %s yet — following, waiting for output...", runner.DisplayName(key)))}}
+					nlp.Tf("log.waiting", lang, localizedService(key, lang)))}}
 		}
 		return Outcome{OK: false, Lines: []string{
-			env.st.fail.Render(fmt.Sprintf("no log for %s: %v", runner.DisplayName(key), err))}}
+			env.st.fail.Render(nlp.Tf("log.none", lang, localizedService(key, lang), err))}}
 	}
 	all := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	if len(all) > 50 {
@@ -499,7 +528,7 @@ func cmdLogsLines(args []string, env *Env) Outcome {
 		lines = append(lines, env.st.colorizeServiceLine(key, ln))
 	}
 	if len(lines) == 0 {
-		lines = append(lines, env.st.dim.Render("(empty log)"))
+		lines = append(lines, env.st.dim.Render(nlp.T("log.empty", lang)))
 	}
 	if follow {
 		// The TUI attaches the tail and prints its own "following" banner
@@ -521,13 +550,13 @@ func cmdAppLines(args []string, env *Env) Outcome {
 		}
 		if len(apps) == 0 {
 			return Outcome{OK: true, Lines: []string{
-				env.st.dim.Render(fmt.Sprintf("no .aap applications installed under %s", env.Cfg.AppsDir))}}
+				env.st.dim.Render(nlp.Tf("app.none", handlerLang(env), env.Cfg.AppsDir))}}
 		}
 		lines := make([]string, 0, len(apps))
 		for _, a := range apps {
-			state := env.st.ok.Render("enabled")
+			state := env.st.ok.Render(nlp.T("app.enabled", handlerLang(env)))
 			if !a.Enabled {
-				state = env.st.dim.Render("disabled")
+				state = env.st.dim.Render(nlp.T("app.disabled", handlerLang(env)))
 			}
 			lines = append(lines, fmt.Sprintf("%-24s %-10s %s", a.Name, a.Version, state))
 		}
@@ -554,22 +583,23 @@ func cmdAppLines(args []string, env *Env) Outcome {
 
 func cmdDBLines(_ []string, env *Env) Outcome {
 	st := env.st
+	lang := handlerLang(env)
 	lines := []string{
-		fmt.Sprintf("engine    : %s", env.Runner.EngineURL()),
+		fmt.Sprintf("%-10s %s", localizedService(runner.Core, lang), env.Runner.EngineURL()),
 		fmt.Sprintf("mode      : %s", env.Mode),
 	}
 	switch env.Mode {
 	case mode.Databaseless:
-		lines = append(lines, st.dim.Render("storage   : none (databaseless mock mode)"))
+		lines = append(lines, st.dim.Render("storage   : "+nlp.T("db.none_storage", lang)))
 	case mode.Lite:
 		path := env.Cfg.LiteDBPath()
 		note := ""
 		if _, err := os.Stat(path); err != nil {
-			note = st.dim.Render(" (not created yet)")
+			note = st.dim.Render(nlp.T("db.not_created", lang))
 		}
 		lines = append(lines,
 			fmt.Sprintf("lite path : %s%s", path, note),
-			st.dim.Render("cache     : in-process memory (no external service)"),
+			st.dim.Render("cache     : "+nlp.T("db.cache", lang)),
 		)
 	default:
 		valkeyAddr := env.Cfg.Env["VALKEY_ADDR"]
@@ -584,9 +614,10 @@ func cmdDBLines(_ []string, env *Env) Outcome {
 	acc, err := engineapi.FetchDeveloperAccount(env.Runner.EngineURL(), 3*time.Second)
 	switch {
 	case err != nil:
-		lines = append(lines, st.dim.Render("account   : engine unreachable (start it with /start)"))
+		lines = append(lines, st.dim.Render(
+			nlp.Tf("db.unreachable", lang, localizedService(runner.Core, lang))))
 	case !acc.Exists:
-		lines = append(lines, st.dim.Render("account   : none seeded yet"))
+		lines = append(lines, st.dim.Render(nlp.T("db.none", lang)))
 	default:
 		lines = append(lines,
 			fmt.Sprintf("account   : %s <%s>", acc.Username, acc.Email),
@@ -600,9 +631,10 @@ func cmdDBLines(_ []string, env *Env) Outcome {
 }
 
 func cmdMode(args []string, env *Env) Outcome {
+	lang := handlerLang(env)
 	if len(args) == 0 {
 		return Outcome{OK: true, Lines: []string{
-			fmt.Sprintf("session mode: %s", env.Mode)}}
+			nlp.Tf("mode.current", lang, env.Mode)}}
 	}
 	m, ok := mode.Alias(args[0])
 	if !ok {
@@ -610,16 +642,51 @@ func cmdMode(args []string, env *Env) Outcome {
 	}
 	env.Mode = m
 	return Outcome{OK: true, Lines: []string{
-		env.st.ok.Render(fmt.Sprintf("session mode → %s", m))}}
+		env.st.ok.Render(nlp.Tf("mode.changed", lang, m))}}
+}
+
+// cmdLang shows or locks the reply language. Auto detects per input; an
+// explicit language overrides detection for the whole session.
+func cmdLang(args []string, env *Env) Outcome {
+	if len(args) == 0 {
+		lang := env.Lang
+		if lang == "" {
+			lang = nlp.Auto
+		}
+		shown := string(lang)
+		if lang == nlp.Auto {
+			shown = nlp.Tf("lang.show", nlp.En, shown)
+		} else {
+			shown = nlp.Tf("lang.show", lang, shown)
+		}
+		return Outcome{OK: true, Lines: []string{env.st.dim.Render(shown)}}
+	}
+	lang, ok := nlp.ParseLang(args[0])
+	if !ok || len(args) > 1 || lang == "" {
+		return invalidUsage(env, nlp.T("lang.help", nlp.En))
+	}
+	env.Lang = lang
+	return Outcome{OK: true, Lines: []string{
+		env.st.ok.Render(nlp.Tf("lang.set", lang, lang.String()))}}
+}
+
+// localizedService returns the full service name in the requested language.
+// Unknown keys fall back to the canonical English display name.
+func localizedService(key string, lang nlp.Lang) string {
+	if v := nlp.T("service."+key, lang); v != "service."+key {
+		return v
+	}
+	return runner.DisplayName(key)
 }
 
 func cmdRecent(args []string, env *Env) Outcome {
 	st := env.st
+	lang := handlerLang(env)
 	if len(args) == 0 {
 		all := recentSessions(env.Cfg.VerseDir)
 		if len(all) == 0 {
 			return Outcome{OK: true, Lines: []string{
-				st.dim.Render("no past sessions yet")}}
+				st.dim.Render(nlp.T("recent.none", lang))}}
 		}
 		if len(all) > 12 {
 			all = all[:12]
@@ -645,11 +712,11 @@ func cmdRecent(args []string, env *Env) Outcome {
 	meta, ok := findSession(env.Cfg.VerseDir, args[0])
 	if !ok {
 		return Outcome{OK: false, Lines: []string{
-			st.fail.Render(fmt.Sprintf("session %q not found (ambiguous or missing)", args[0]))}}
+			st.fail.Render(nlp.Tf("recent.not_found", lang, args[0]))}}
 	}
 	events := sessionEvents(meta.Path)
 	lines := []string{
-		st.periwinkle.Render(fmt.Sprintf("session %s · %s · %s · %d commands",
+		st.periwinkle.Render(nlp.Tf("recent.session", lang,
 			meta.ID, meta.StartedAt.Format("2006-10-02 15:04:05"), meta.Mode, meta.Commands)),
 	}
 	for _, ev := range events {
@@ -661,6 +728,10 @@ func cmdRecent(args []string, env *Env) Outcome {
 			}
 			lines = append(lines, fmt.Sprintf("%s %s",
 				st.timestamp.Render(ts), st.accentText.Render(ev.Raw)))
+			if ev.NLRaw != "" {
+				lines = append(lines, st.dim.Render(
+					fmt.Sprintf("    ↳ %s (%s)", ev.NLRaw, ev.Lang)))
+			}
 		case "result":
 			mark := st.ok.Render("✔")
 			if ev.OK != nil && !*ev.OK {
@@ -678,18 +749,26 @@ func cmdRecent(args []string, env *Env) Outcome {
 
 func cmdHelp(_ []string, env *Env) Outcome {
 	st := env.st
+	lang := env.Lang
+	if lang == "" || lang == nlp.Auto {
+		lang = nlp.En
+	}
 	lines := []string{
-		st.header.Render("Termity Base CLI — commands"),
+		st.header.Render(nlp.T("help.title", lang)),
 		"",
 	}
 	for _, c := range registry {
+		desc := nlp.T("desc."+c.Name, lang)
+		if desc == "desc."+c.Name {
+			desc = c.Desc // fallback for a command added without a catalog key
+		}
 		lines = append(lines, fmt.Sprintf("  %s  %s",
-			st.accentText.Render(fmt.Sprintf("%-34s", c.Usage)), st.dim.Render(c.Desc)))
+			st.accentText.Render(fmt.Sprintf("%-34s", c.Usage)), st.dim.Render(desc)))
 	}
 	lines = append(lines,
 		"",
-		st.dim.Render("  ↑/↓ history · Tab complete · Ctrl+C interrupt/exit · /exit quit"),
-		st.dim.Render("  scripts keep the argument form: versetool start dev"),
+		st.dim.Render(nlp.T("help.hint", lang)),
+		st.dim.Render(nlp.T("help.scripts", lang)),
 	)
 	return Outcome{OK: true, Lines: lines}
 }

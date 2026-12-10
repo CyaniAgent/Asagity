@@ -27,3 +27,7 @@ core/src/Verse.Engine/storage/
 
 # .NET runtime data (cwd-relative SQLite, recreated on boot)
 core/src/Verse.Api/data/
+
+# Python bytecode from CLI e2e helpers
+__pycache__/
+*.pyc

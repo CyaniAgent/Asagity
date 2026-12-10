@@ -54,10 +54,12 @@ REPL，Yukinoshita Glacier 主题着色，每次启动为全新 Session（输入
 
 ```
 /start /stop /restart /destroy /status /health /doctor
-/logs /dev /app /db /mode /recent /help /exit
+/logs /dev /app /db /mode /lang /recent /help /exit
 ```
 
-## 3. 命令总表（15 条）
+裸文本（无 `/`）自 2026-12 起进入自然语言解析：支持中/英/日三语，精确提取指令与条件后执行；回复按输入语言本地化，或用 `/lang` 锁定。
+
+## 3. 命令总表（16 条）
 
 | 分类 | 命令 | 说明 |
 |---|---|---|
@@ -73,10 +75,11 @@ REPL，Yukinoshita Glacier 主题着色，每次启动为全新 Session（输入
 | 模块/数据 | `/app <list\|enable\|disable> [name]` | 模块管理 |
 | | `/db` | 数据库状态 |
 | 会话 | `/mode [prod\|dev\|dbless]` | 切换**本会话**模式，`/status` 头部实时反映 |
-| | `/recent [id]` | 历史 Session 列表 / 展开命令流水 |
+| | `/lang [auto\|zh\|en\|ja]` | 查看或锁定**本会话**回复语言；`auto` 按输入自动识别（支持中/英/日） |
+| | `/recent [id]` | 历史 Session 列表 / 展开命令流水（自然语言输入另存 `nl_raw`/`lang`） |
 | | `/help` `/exit` | 帮助 / 退出（Ctrl+C 分层：中断→断 follow→退出） |
 
-裸文本或未知 `/xxx` → `unknown command` + 编辑距离建议（`/stauts` → "did you
+裸文本 → 自然语言指令解析（歧义只反问、`destroy` 仍二次确认、无 `-y` 合成）；未知 `/xxx` → `unknown command` + 编辑距离建议（`/stauts` → "did you
 mean /status?"）。
 
 ## 4. 架构

@@ -91,6 +91,36 @@ func TestRecentSessionsOrder(t *testing.T) {
 	}
 }
 
+// TestSessionCommandWithNLMeta verifies that a natural-language command keeps
+// both its canonical form and its original utterance in the JSONL journal.
+func TestSessionCommandWithNLMeta(t *testing.T) {
+	dir := t.TempDir()
+	sess, err := beginSession(dir, time.Now(), "lite", "2048", "2050")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.LogCommandWithMeta("/start core", "启动核心引擎", "zh")
+	sess.Close()
+
+	all := recentSessions(dir)
+	if len(all) != 1 {
+		t.Fatalf("recentSessions = %d, want 1", len(all))
+	}
+	events := sessionEvents(all[0].Path)
+	var found bool
+	for _, ev := range events {
+		if ev.Type == "command" && ev.Raw == "/start core" {
+			found = true
+			if ev.NLRaw != "启动核心引擎" || ev.Lang != "zh" {
+				t.Errorf("NL meta = (%q,%q), want (启动核心引擎,zh)", ev.NLRaw, ev.Lang)
+			}
+		}
+	}
+	if !found {
+		t.Error("canonical command event not found")
+	}
+}
+
 // TestFindSession covers exact, prefix and ambiguous/missing lookups.
 func TestFindSession(t *testing.T) {
 	dir := t.TempDir()

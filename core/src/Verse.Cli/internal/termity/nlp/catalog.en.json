@@ -9,56 +9,281 @@
     "lang.show": "Response language: %s (auto-detected per input).",
     "lang.help": "Usage: /lang [auto|zh|en|ja]",
     "confirm.destroy": "Force-kill %s — no graceful shutdown. Type y to confirm, esc to abort.",
-    "help.lang": "show or switch the reply language"
+    "help.lang": "show or switch the reply language",
+    "service.core": "Core Engine",
+    "service.service": "Service Modules",
+    "service.db": "Database",
+    "service.cache-db": "Valkey",
+    "service.all": "all services",
+    "help.title": "Termity Base CLI — commands",
+    "help.hint": "  ↑/↓ history · Tab complete · Ctrl+C interrupt/exit · /exit quit",
+    "help.scripts": "  scripts keep the argument form: versetool start dev",
+    "desc.start": "start services (default: session mode, all)",
+    "desc.stop": "stop services gracefully (default: all)",
+    "desc.restart": "restart services (default: session mode, all)",
+    "desc.destroy": "force-kill services, no grace period (emergency)",
+    "desc.status": "three-level status: process, port, /healthz + RSS",
+    "desc.health": "probe Core Engine + Service Modules /healthz",
+    "desc.doctor": "environment and service diagnostics",
+    "desc.logs": "last 50 log lines; -f follows live, off detaches",
+    "desc.dev": "dev tools: git-aware build, redundant cache cleanup",
+    "desc.app": "manage installed .aap applications",
+    "desc.db": "database mode, path and seeded account",
+    "desc.mode": "show or switch the session mode",
+    "desc.lang": "show or switch the reply language",
+    "desc.recent": "list past sessions; with id, show its command flow",
+    "desc.help": "this help",
+    "desc.exit": "leave the CLI (also Ctrl+C / Ctrl+D)",
+    "usage.line": "usage: %s",
+    "err.unknown_suggest": "unknown command /%s — did you mean /%s ?",
+    "err.unknown": "unknown command /%s — type /help",
+    "hint.type_help": "  type /help for commands · session %s",
+    "bye": "bye · session %s · %d commands · /recent to revisit",
+    "aborted": "aborted",
+    "follow.start": "— following %s log (Ctrl+C or /logs off to stop) —",
+    "follow.done": "— detached %s log —",
+    "follow.all": "— detached %s log(s) —",
+    "live.status": "⚡ live: %s  (Ctrl+C detaches)",
+    "col.service": "SERVICE",
+    "col.process": "PROCESS",
+    "col.port": "PORT",
+    "col.health": "HEALTH",
+    "col.rss": "RSS",
+    "health.line": "%-16s %s (%s/healthz)",
+    "log.detached": "log follow detached",
+    "log.empty": "(empty log)",
+    "log.none": "no log for %s: %v",
+    "log.waiting": "no log for %s yet — following, waiting for output...",
+    "app.enabled": "enabled",
+    "app.disabled": "disabled",
+    "app.none": "no .aap applications installed under %s",
+    "db.none_storage": "none (databaseless mock mode)",
+    "db.cache": "in-process memory (no external service)",
+    "db.not_created": " (not created yet)",
+    "db.unreachable": "account   : %s unreachable (start it with /start)",
+    "db.none": "account   : none seeded yet",
+    "mode.current": "session mode: %s",
+    "mode.changed": "session mode → %s",
+    "recent.none": "no past sessions yet",
+    "recent.session": "session %s · %s · %s · %d commands",
+    "recent.not_found": "session %q not found (ambiguous or missing)",
+    "dev.building": "→ building: %s",
+    "dev.touched": "→ touched: %s",
+    "dev.clean": "git · working tree clean — nothing changed",
+    "dev.no_cache": "no build caches found — already clean",
+    "dev.nothing": "nothing to clean",
+    "confirm.keys": "  [y/N/esc]"
   },
   "verbs": {
-    "start": ["start", "boot", "launch", "bring up", "run"],
-    "stop": ["stop", "shut down", "shutdown", "halt", "stop service"],
-    "restart": ["restart", "reboot"],
-    "destroy": ["destroy", "force kill", "force-kill", "hard kill"],
-    "status": ["status", "check state", "show status", "state"],
-    "health": ["health", "health check", "probe health"],
-    "doctor": ["doctor", "diagnostics", "diagnose"],
-    "logs": ["logs", "log", "show logs", "tail logs", "follow logs", "stop following logs", "detach logs"],
-    "dev": ["dev", "build", "rebuild", "cache clean", "clean cache"],
-    "app": ["app", "apps", "application"],
-    "db": ["db", "database", "database status", "db status"],
-    "mode": ["mode", "switch mode"],
-    "recent": ["recent", "history", "sessions"],
-    "help": ["help", "usage"],
-    "exit": ["exit", "quit", "bye"]
+    "start": [
+      "start",
+      "boot",
+      "launch",
+      "bring up",
+      "run"
+    ],
+    "stop": [
+      "stop",
+      "shut down",
+      "shutdown",
+      "halt",
+      "stop service"
+    ],
+    "restart": [
+      "restart",
+      "reboot"
+    ],
+    "destroy": [
+      "destroy",
+      "force kill",
+      "force-kill",
+      "hard kill"
+    ],
+    "status": [
+      "status",
+      "check state",
+      "show status",
+      "state"
+    ],
+    "health": [
+      "health",
+      "health check",
+      "probe health"
+    ],
+    "doctor": [
+      "doctor",
+      "diagnostics",
+      "diagnose"
+    ],
+    "logs": [
+      "logs",
+      "log",
+      "show logs",
+      "tail logs",
+      "follow logs",
+      "stop following logs",
+      "detach logs"
+    ],
+    "dev": [
+      "dev",
+      "build",
+      "rebuild",
+      "cache clean",
+      "clean cache"
+    ],
+    "app": [
+      "app",
+      "apps",
+      "application"
+    ],
+    "db": [
+      "db",
+      "database",
+      "database status",
+      "db status"
+    ],
+    "mode": [
+      "mode",
+      "switch mode"
+    ],
+    "recent": [
+      "recent",
+      "history",
+      "sessions"
+    ],
+    "help": [
+      "help",
+      "usage"
+    ],
+    "exit": [
+      "exit",
+      "quit",
+      "bye"
+    ]
   },
   "slots": {
     "service": {
-      "core": ["core engine", "core"],
-      "service": ["service modules", "service"],
-      "db": ["database", "db"],
-      "cache-db": ["valkey", "cache-db", "redis"],
-      "all": ["all", "all services", "everything"]
+      "core": [
+        "core engine",
+        "core"
+      ],
+      "service": [
+        "service modules",
+        "service"
+      ],
+      "db": [
+        "database",
+        "db"
+      ],
+      "cache-db": [
+        "valkey",
+        "cache-db",
+        "redis"
+      ],
+      "all": [
+        "all",
+        "all services",
+        "everything"
+      ]
     },
     "mode": {
-      "prod": ["production", "prod", "production mode"],
-      "dev": ["lite mode", "dev mode", "development", "lite", "dev"],
-      "dbless": ["databaseless", "dbless", "database-less"]
+      "prod": [
+        "production",
+        "prod",
+        "production mode"
+      ],
+      "dev": [
+        "lite mode",
+        "dev mode",
+        "development",
+        "lite",
+        "dev"
+      ],
+      "dbless": [
+        "databaseless",
+        "dbless",
+        "database-less"
+      ]
     },
     "flag": {
-      "follow": ["-f", "follow", "tail", "realtime", "real-time"],
-      "off": ["off", "detach", "stop following"]
+      "follow": [
+        "-f",
+        "follow",
+        "tail",
+        "realtime",
+        "real-time"
+      ],
+      "off": [
+        "off",
+        "detach",
+        "stop following"
+      ]
     },
     "action": {
-      "list": ["list", "show all"],
-      "enable": ["enable", "activate"],
-      "disable": ["disable", "deactivate"],
-      "build": ["build", "rebuild"],
-      "cache-clean": ["cache clean", "clean cache", "clear cache"]
+      "list": [
+        "list",
+        "show all"
+      ],
+      "enable": [
+        "enable",
+        "activate"
+      ],
+      "disable": [
+        "disable",
+        "deactivate"
+      ],
+      "build": [
+        "build",
+        "rebuild"
+      ],
+      "cache-clean": [
+        "cache clean",
+        "clean cache",
+        "clear cache"
+      ]
     },
     "target": {
-      "core": ["core engine", "core"],
-      "service": ["service modules", "service"],
-      "web": ["web", "frontend"],
-      "all": ["all", "all services", "everything"]
+      "core": [
+        "core engine",
+        "core"
+      ],
+      "service": [
+        "service modules",
+        "service"
+      ],
+      "web": [
+        "web",
+        "frontend"
+      ],
+      "all": [
+        "all",
+        "all services",
+        "everything"
+      ]
     }
   },
   "ambiguous": {},
-  "stopwords": ["please", "pls", "kindly", "thanks", "thank you", "the", "a", "an", "for", "to", "in", "on", "of", "with", "me", "my", "now", "switch to", "set to", "switch", "set"]
+  "stopwords": [
+    "please",
+    "pls",
+    "kindly",
+    "thanks",
+    "thank you",
+    "the",
+    "a",
+    "an",
+    "for",
+    "to",
+    "in",
+    "on",
+    "of",
+    "with",
+    "me",
+    "my",
+    "now",
+    "switch to",
+    "set to",
+    "switch",
+    "set"
+  ]
 }

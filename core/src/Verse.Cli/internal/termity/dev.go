@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/runner"
+	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/termity/nlp"
 )
 
 // cmdDev dispatches the developer subcommands.
@@ -55,7 +56,7 @@ func cmdDevBuild(args []string, env *Env) Outcome {
 		shown = append(shown, runner.DisplayName(t))
 	}
 	lines = append(lines,
-		env.st.dim.Render("→ building: "+strings.Join(shown, " · ")),
+		env.st.dim.Render(nlp.Tf("dev.building", handlerLang(env), strings.Join(shown, " · "))),
 		"")
 
 	failed := ""
@@ -64,14 +65,14 @@ func cmdDevBuild(args []string, env *Env) Outcome {
 			var err error
 			switch t {
 			case runner.Core:
-				err = devBuildOne(runner.DisplayName(t), env.Runner.BuildEngine)
+				err = devBuildOne(localizedService(t, handlerLang(env)), env.Runner.BuildEngine)
 			case runner.Service:
-				err = devBuildOne(runner.DisplayName(t), env.Runner.BuildAPI)
+				err = devBuildOne(localizedService(t, handlerLang(env)), env.Runner.BuildAPI)
 			case "web":
 				err = devBuildOne("web", env.Runner.BuildWeb)
 			}
 			if err != nil {
-				fmt.Printf("[FAIL] %s build: %v\n", runner.DisplayName(t), err)
+				fmt.Printf("[FAIL] %s build: %v\n", localizedService(t, handlerLang(env)), err)
 				failed = t
 				return // stop at the first failure — later targets would likely fail too
 			}
@@ -131,7 +132,7 @@ func devGitSummary(env *Env) []string {
 	}
 	changes := parseGitPorcelain(string(out))
 	if len(changes) == 0 {
-		return []string{st.dim.Render("git · working tree clean — nothing changed")}
+		return []string{st.dim.Render(nlp.T("dev.clean", handlerLang(env)))}
 	}
 
 	const showMax = 8
@@ -160,7 +161,7 @@ func devGitSummary(env *Env) []string {
 		names = append(names, runner.DisplayName(c))
 	}
 	sort.Strings(names)
-	lines = append(lines, st.dim.Render("→ touched: "+strings.Join(names, " · ")))
+	lines = append(lines, st.dim.Render(nlp.Tf("dev.touched", handlerLang(env), strings.Join(names, " · "))))
 	if hint := devBuildHint(comps); hint != "" {
 		lines = append(lines, st.dim.Render(hint))
 	}
@@ -264,7 +265,7 @@ func cmdDevCacheClean(env *Env) Outcome {
 
 	if len(entries) == 0 {
 		return Outcome{OK: true,
-			Lines: []string{st.dim.Render("no build caches found — already clean")}}
+			Lines: []string{st.dim.Render(nlp.T("dev.no_cache", handlerLang(env)))}}
 	}
 
 	lines := make([]string, 0, len(entries)+2)
@@ -293,7 +294,7 @@ func cmdDevCacheClean(env *Env) Outcome {
 			st.dim.Render(humanSize(e.size)), st.dim.Render("("+e.why+")")))
 	}
 	if purged == 0 {
-		lines = append(lines, st.dim.Render("nothing to clean"))
+		lines = append(lines, st.dim.Render(nlp.T("dev.nothing", handlerLang(env))))
 	} else {
 		lines = append(lines, st.ok.Render(
 			fmt.Sprintf("freed %s across %d cache(s)", humanSize(freed), purged)))

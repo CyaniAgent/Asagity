@@ -8,6 +8,7 @@ import (
 
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/mode"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/runner"
+	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/termity/nlp"
 )
 
 func TestSplitCommand(t *testing.T) {
@@ -60,6 +61,63 @@ func TestResolveTarget(t *testing.T) {
 		if ok != c.wantOK || svc != c.wantSvc || md != c.wantMd {
 			t.Errorf("resolveTarget(%v) = (%q, %v, %v), want (%q, %v, %v)",
 				c.args, svc, md, ok, c.wantSvc, c.wantMd, c.wantOK)
+		}
+	}
+}
+
+func TestCmdLang(t *testing.T) {
+	env := &Env{st: newStyles(), Lang: nlp.Auto}
+
+	out := cmdLang(nil, env)
+	if !out.OK || !strings.Contains(strings.Join(out.Lines, " "), "auto") {
+		t.Errorf("cmdLang show = %+v", out)
+	}
+
+	out = cmdLang([]string{"zh"}, env)
+	if !out.OK || env.Lang != nlp.Zh || !strings.Contains(strings.Join(out.Lines, " "), "回复语言") {
+		t.Errorf("cmdLang zh = %+v, lang=%s", out, env.Lang)
+	}
+
+	out = cmdLang([]string{"ja"}, env)
+	if !out.OK || env.Lang != nlp.Ja || !strings.Contains(strings.Join(out.Lines, " "), "応答言語") {
+		t.Errorf("cmdLang ja = %+v, lang=%s", out, env.Lang)
+	}
+
+	out = cmdLang([]string{"bogus"}, env)
+	if out.OK {
+		t.Error("cmdLang bogus should be a usage error")
+	}
+
+	out = cmdLang([]string{"auto"}, env)
+	if !out.OK || env.Lang != nlp.Auto {
+		t.Errorf("cmdLang auto = %+v, lang=%s", out, env.Lang)
+	}
+}
+
+func TestHelpLocalized(t *testing.T) {
+	for _, tc := range []struct {
+		lang nlp.Lang
+		want string
+	}{
+		{nlp.En, "Termity Base CLI — commands"},
+		{nlp.Zh, "指令列表"},
+		{nlp.Ja, "コマンド一覧"},
+	} {
+		out := cmdHelp(nil, &Env{Lang: tc.lang, st: newStyles()})
+		if !strings.Contains(strings.Join(out.Lines, " "), tc.want) {
+			t.Errorf("cmdHelp(%s) missing %q: %q", tc.lang, tc.want, out.Lines)
+		}
+	}
+}
+
+func TestStatusHeaderLocalized(t *testing.T) {
+	m := newTestModel(t)
+	m.env.Lang = nlp.Ja
+	out := cmdStatusLines(nil, m.env)
+	joined := strings.Join(out.Lines, " ")
+	for _, want := range []string{"サービス", "プロセス", "コアエンジン", "サービスモジュール"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("localized status missing %q: %q", want, joined)
 		}
 	}
 }

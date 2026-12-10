@@ -15,6 +15,7 @@ import (
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/config"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/mode"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/runner"
+	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/termity/nlp"
 )
 
 // maxTranscript bounds the rendered history (older lines drop off-screen but
@@ -26,6 +27,13 @@ type resultMsg struct {
 	raw     string
 	outcome Outcome
 	took    time.Duration
+}
+
+// commandMeta carries natural-language provenance through dispatch and the
+// confirmation flow into the session journal.
+type commandMeta struct {
+	NLRaw string
+	Lang  nlp.Lang
 }
 
 // liveMsg is one streamed line: runner progress during a command, or a
@@ -50,6 +58,8 @@ type model struct {
 
 	confirm     *command // pending destructive command awaiting y/N
 	confirmArgs []string
+	confirmMeta commandMeta
+	lastLang    nlp.Lang // language of the most recent input (for UI lines)
 
 	running      bool
 	runningLabel string // "/verb" shown next to the spinner
@@ -69,6 +79,10 @@ type model struct {
 // Run launches the Termity Base CLI. Returns after /exit or Ctrl+C/D.
 func Run(cfg *config.Config, r *runner.Runner, md mode.Mode) error {
 	st := newStyles()
+	lang, ok := nlp.ParseLang(os.Getenv("TERMITY_LANG"))
+	if !ok {
+		lang = nlp.Auto
+	}
 
 	sess, err := beginSession(cfg.VerseDir, time.Now(), md.String(), cfg.EnginePort, cfg.APIPort)
 	if err != nil {
@@ -100,7 +114,7 @@ func Run(cfg *config.Config, r *runner.Runner, md mode.Mode) error {
 	}
 
 	m := &model{
-		env:       &Env{Cfg: cfg, Runner: r, Mode: md, st: st},
+		env:       &Env{Cfg: cfg, Runner: r, Mode: md, Lang: lang, st: st},
 		st:        st,
 		input:     ti,
 		spin:      sp,
@@ -119,7 +133,7 @@ func Run(cfg *config.Config, r *runner.Runner, md mode.Mode) error {
 	prog = tea.NewProgram(*m, tea.WithOutput(os.Stdout))
 
 	m.println(m.banner())
-	m.println(st.dim.Render("  type /help for commands · session " + st.sessionID.Render(sess.ID)))
+	m.println(st.dim.Render(nlp.Tf("hint.type_help", m.uiLang(), st.sessionID.Render(sess.ID))))
 
 	if _, err := prog.Run(); err != nil {
 		m.stopAllFollow()
@@ -129,8 +143,8 @@ func Run(cfg *config.Config, r *runner.Runner, md mode.Mode) error {
 	m.stopAllFollow()
 	sess.Close()
 	// Epilogue on the real terminal, outside the alt-screen-free renderer.
-	fmt.Printf("\n%s session %s · %d commands · /recent to revisit\n",
-		m.st.dim.Render("bye ·"), m.st.sessionID.Render(sess.ID), sess.Commands())
+	fmt.Printf("\n%s\n", m.st.dim.Render(
+		nlp.Tf("bye", m.uiLang(), m.st.sessionID.Render(sess.ID), sess.Commands())))
 	return nil
 }
 
@@ -158,7 +172,7 @@ func (m *model) startFollow(svc string) {
 	path := m.env.Runner.Proc().LogFile(svc)
 	send := m.send
 	st := m.st
-	m.println(st.dim.Render(fmt.Sprintf("— following %s log (Ctrl+C or /logs off to stop) —", runner.DisplayName(svc))))
+	m.println(st.dim.Render(nlp.Tf("follow.start", m.uiLang(), localizedService(svc, m.uiLang()))))
 	go tailFile(path, svc, stop, func(line string) {
 		send(liveMsg{svc: svc, line: line}) // styled on the render side
 	})
@@ -169,7 +183,7 @@ func (m *model) stopFollow(svc string) {
 	if stop, ok := m.following[svc]; ok {
 		close(stop)
 		delete(m.following, svc)
-		m.println(m.st.dim.Render(fmt.Sprintf("— detached %s log —", runner.DisplayName(svc))))
+		m.println(m.st.dim.Render(nlp.Tf("follow.done", m.uiLang(), localizedService(svc, m.uiLang()))))
 	}
 }
 
@@ -256,8 +270,8 @@ func tailFile(path, svc string, stop <-chan struct{}, emit func(string)) {
 
 // banner is the startup header.
 func (m model) banner() string {
-	head := fmt.Sprintf("Termity Base CLI · asagity verse tool · mode=%s · %s :%s · %s :%s",
-		m.env.Mode,
+	head := fmt.Sprintf("Termity Base CLI · asagity verse tool · mode=%s · lang=%s · %s :%s · %s :%s",
+		m.env.Mode, m.env.Lang,
 		runner.DisplayName(runner.Core), m.env.Cfg.EnginePort,
 		runner.DisplayName(runner.Service), m.env.Cfg.APIPort)
 	return m.st.header.Render(head)
@@ -347,7 +361,7 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if !m.running && len(m.following) > 0 {
 			svcs := m.followingList()
 			m.stopAllFollow()
-			m.println(m.st.dim.Render("— detached " + strings.Join(svcs, ", ") + " log(s) —"))
+			m.println(m.st.dim.Render(nlp.Tf("follow.all", m.uiLang(), strings.Join(svcs, ", "))))
 			return m, nil
 		}
 		m.quitting = true
@@ -385,19 +399,19 @@ func (m model) handleConfirm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		answer := strings.ToLower(strings.TrimSpace(m.input.Value()))
 		m.input.Reset()
 		m.input.ShowSuggestions = true
-		pending, args := m.confirm, m.confirmArgs
-		m.confirm, m.confirmArgs = nil, nil
+		pending, args, meta := m.confirm, m.confirmArgs, m.confirmMeta
+		m.confirm, m.confirmArgs, m.confirmMeta = nil, nil, commandMeta{}
 		if answer == "y" || answer == "yes" {
-			return m.dispatch(pending, args)
+			return m.dispatch(pending, args, meta)
 		}
-		m.println(m.st.dim.Render("aborted"))
+		m.println(m.st.dim.Render(nlp.T("aborted", m.uiLang())))
 		m.println("")
 		return m, textinput.Blink
 	case "esc":
-		m.confirm, m.confirmArgs = nil, nil
+		m.confirm, m.confirmArgs, m.confirmMeta = nil, nil, commandMeta{}
 		m.input.Reset()
 		m.input.ShowSuggestions = true
-		m.println(m.st.dim.Render("aborted"))
+		m.println(m.st.dim.Render(nlp.T("aborted", m.uiLang())))
 		return m, textinput.Blink
 	}
 	var cmd tea.Cmd
@@ -405,7 +419,8 @@ func (m model) handleConfirm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// submit parses the input line and dispatches or rejects it.
+// submit parses the input line and dispatches or rejects it. A leading "/"
+// keeps the original fast path; any other line goes through nlp.Resolve.
 func (m model) submit() (tea.Model, tea.Cmd) {
 	line := strings.TrimSpace(m.input.Value())
 	if line == "" {
@@ -416,56 +431,119 @@ func (m model) submit() (tea.Model, tea.Cmd) {
 	m.history = append(m.history, line)
 	m.println(fmt.Sprintf("%s %s", m.st.timestamp.Render(nowClock()),
 		m.st.accentText.Render(line)))
+	m.lastLang = replyLang(m.env.Lang, line)
 
-	if !strings.HasPrefix(line, "/") {
-		m.println(m.st.warn.Render("unknown command — type /help (commands start with /)"))
-		m.println("")
-		return m, textinput.Blink
-	}
+	var cmd *command
+	var args []string
+	var meta commandMeta
 
-	verb, args := splitCommand(line)
-	if verb == "exit" {
-		m.quitting = true
-		return m, tea.Quit
-	}
-	cmd := lookup(verb)
-	if cmd == nil {
-		if s := suggest(verb); s != "" {
-			m.println(m.st.warn.Render(fmt.Sprintf("unknown command /%s — did you mean /%s ?", verb, s)))
-		} else {
-			m.println(m.st.warn.Render(fmt.Sprintf("unknown command /%s — type /help", verb)))
+	if strings.HasPrefix(line, "/") {
+		verb, a := splitCommand(line)
+		if verb == "exit" {
+			m.quitting = true
+			return m, tea.Quit
 		}
-		m.println("")
-		return m, textinput.Blink
+		cmd = lookup(verb)
+		if cmd == nil {
+			if s := suggest(verb); s != "" {
+				m.println(m.st.warn.Render(nlp.Tf("err.unknown_suggest", m.uiLang(), verb, s)))
+			} else {
+				m.println(m.st.warn.Render(nlp.Tf("err.unknown", m.uiLang(), verb)))
+			}
+			m.println("")
+			return m, textinput.Blink
+		}
+		args = a
+	} else {
+		res, err := nlp.Resolve(line, m.env.Lang)
+		if err != nil {
+			lang := replyLang(m.env.Lang, line)
+			msg := err.Error()
+			if re, ok := err.(*nlp.ResolveError); ok {
+				lang = re.Lang
+				msg = re.Message(lang)
+			}
+			m.println(m.st.warn.Render(msg))
+			m.println("")
+			return m, textinput.Blink
+		}
+		if res.Cmd == "exit" {
+			m.quitting = true
+			return m, tea.Quit
+		}
+		cmd = lookup(res.Cmd)
+		if cmd == nil {
+			m.println(m.st.warn.Render(nlp.T("err.no_intent", res.Lang)))
+			m.println("")
+			return m, textinput.Blink
+		}
+		args = res.Args
+		m.lastLang = res.Lang
+		meta = commandMeta{NLRaw: res.NLRaw, Lang: res.Lang}
+		canonical := "/" + res.Cmd
+		if len(args) > 0 {
+			canonical += " " + strings.Join(args, " ")
+		}
+		m.println(m.st.dim.Render("  → " + nlp.Tf("echo.resolved", res.Lang, canonical, res.Matched)))
 	}
 
 	if cmd.Confirm {
-		m.confirm, m.confirmArgs = cmd, args
+		m.confirm, m.confirmArgs, m.confirmMeta = cmd, args, meta
 		m.input.Reset()
 		// Hide command suggestions while answering y/N — otherwise the ghost
 		// text of the first suggestion leaks into the confirm prompt.
 		m.input.ShowSuggestions = false
 		m.println(m.st.confirm.Render(
-			fmt.Sprintf("force-kill %s — no graceful shutdown. type y to confirm, esc to abort",
-				serviceOrAll(args))))
+			nlp.Tf("confirm.destroy", replyLang(meta.Lang, line), serviceTarget(args, replyLang(meta.Lang, line)))))
 		return m, textinput.Blink
 	}
-	return m.dispatch(cmd, args)
+	return m.dispatch(cmd, args, meta)
+}
+
+// replyLang resolves Auto into the language of the current input.
+func replyLang(preferred nlp.Lang, line string) nlp.Lang {
+	if preferred == "" || preferred == nlp.Auto {
+		return nlp.Detect(line)
+	}
+	return preferred
+}
+
+// uiLang is the language for TUI chrome that outlives a single command.
+func (m model) uiLang() nlp.Lang {
+	if m.env != nil && m.env.Lang != "" && m.env.Lang != nlp.Auto {
+		return m.env.Lang
+	}
+	if m.lastLang != "" {
+		return m.lastLang
+	}
+	return nlp.En
 }
 
 // dispatch runs the command handler on a goroutine and spins meanwhile.
 // The handler swaps os.Stdout for capture; the renderer is pinned to the
 // original stdout so TUI frames never leak into the pipe.
-func (m model) dispatch(cmd *command, args []string) (tea.Model, tea.Cmd) {
+func (m model) dispatch(cmd *command, args []string, meta commandMeta) (tea.Model, tea.Cmd) {
 	raw := "/" + cmd.Name
 	if len(args) > 0 {
 		raw += " " + strings.Join(args, " ")
 	}
-	m.session.LogCommand(raw)
+	if meta.NLRaw != "" {
+		m.session.LogCommandWithMeta(raw, meta.NLRaw, meta.Lang.String())
+	} else {
+		m.session.LogCommand(raw)
+	}
 	m.running = true
 	m.runningLabel = raw
 	m.spinnerOn = true
 
+	// Env must stay a pointer: /mode and /lang mutate session state in their
+	// handlers. ActiveLang is refreshed for every command before the handler
+	// runs; mutating commands therefore still persist their change.
+	if meta.NLRaw != "" && meta.Lang != "" {
+		m.env.ActiveLang = meta.Lang
+	} else {
+		m.env.ActiveLang = replyLang(m.env.Lang, raw)
+	}
 	env := m.env
 	work := func() tea.Msg {
 		start := time.Now()
@@ -475,10 +553,13 @@ func (m model) dispatch(cmd *command, args []string) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(m.spin.Tick, work)
 }
 
-// serviceOrAll renders the /destroy confirmation target.
-func serviceOrAll(args []string) string {
+// serviceTarget renders the confirmation target in the user's language.
+func serviceTarget(args []string, lang nlp.Lang) string {
 	if len(args) == 0 {
-		return "all services"
+		return localizedService(runner.AllServices, lang)
+	}
+	if key, ok := runner.Normalize(args[0]); ok {
+		return localizedService(key, lang)
 	}
 	return args[0]
 }
@@ -553,7 +634,7 @@ func (m model) View() tea.View {
 	if m.confirm != nil {
 		b.WriteString(m.st.confirm.Render("confirm ▸ "))
 		b.WriteString(m.input.View())
-		b.WriteString(m.st.dim.Render("  [y/N/esc]"))
+		b.WriteString(m.st.dim.Render(nlp.T("confirm.keys", m.uiLang())))
 	} else if m.running {
 		b.WriteString(m.spin.View() + " ")
 		b.WriteString(m.st.dim.Render(m.runningLabel))
@@ -563,7 +644,7 @@ func (m model) View() tea.View {
 	}
 	if svcs := m.followingList(); len(svcs) > 0 {
 		b.WriteString("\n")
-		b.WriteString(m.st.dim.Render("  ⚡ live: " + strings.Join(svcs, " · ") + "  (Ctrl+C detaches)"))
+		b.WriteString(m.st.dim.Render(nlp.Tf("live.status", m.uiLang(), strings.Join(svcs, " · "))))
 	}
 	return tea.NewView(b.String())
 }

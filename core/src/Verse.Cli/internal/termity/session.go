@@ -29,7 +29,9 @@ type SessionEvent struct {
 	Mode       string `json:"mode,omitempty"`        // runtime mode (start only)
 	EnginePort string `json:"engine_port,omitempty"` // start only
 	APIPort    string `json:"api_port,omitempty"`    // start only
-	Raw        string `json:"raw,omitempty"`         // command line (command/result)
+	Raw        string `json:"raw,omitempty"`         // canonical command line (command/result)
+	NLRaw      string `json:"nl_raw,omitempty"`      // original natural-language input (command only)
+	Lang       string `json:"lang,omitempty"`        // detected / locked language (command only)
 	OK         *bool  `json:"ok,omitempty"`          // result success (result only; pointer keeps ok=false)
 	DurationMS int64  `json:"duration_ms,omitempty"` // result duration (result only)
 	Commands   int    `json:"commands,omitempty"`    // session_end total
@@ -111,6 +113,17 @@ func (s *Session) LogCommand(raw string) {
 	s.count++
 	s.emit(SessionEvent{
 		Type: "command", TS: time.Now().Format(time.RFC3339), Raw: raw,
+	})
+}
+
+// LogCommandWithMeta records a command resolved from natural language. The
+// canonical form stays in Raw so /recent remains replay-compatible; the
+// original utterance and language are kept for audit.
+func (s *Session) LogCommandWithMeta(raw, nlRaw, lang string) {
+	s.count++
+	s.emit(SessionEvent{
+		Type: "command", TS: time.Now().Format(time.RFC3339),
+		Raw: raw, NLRaw: nlRaw, Lang: lang,
 	})
 }
 
