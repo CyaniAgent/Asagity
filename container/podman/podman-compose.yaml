@@ -70,7 +70,7 @@ services:
         ALPINE_MIRROR: ${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
         NUGET_SOURCE: ${NUGET_SOURCE:-https://api.nuget.org/v3/index.json}
-        GO_BASE_IMAGE: ${GO_BASE_IMAGE:-golang:1.27.4-alpine}
+        GO_BASE_IMAGE: ${GO_BASE_IMAGE:-golang:1.27.5-alpine}
         NODE_BASE_IMAGE: ${NODE_BASE_IMAGE:-node:26-alpine}
         DOTNET_SDK_IMAGE: ${DOTNET_SDK_IMAGE:-mcr.microsoft.com/dotnet/sdk:10.0-alpine}
         DOTNET_ASPNET_IMAGE: ${DOTNET_ASPNET_IMAGE:-mcr.microsoft.com/dotnet/aspnet:10.0-alpine}

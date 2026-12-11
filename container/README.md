@@ -74,11 +74,11 @@ cd container/podman && ./stop.sh --volumes
 
 容器网络统一为 `verse.net`（Compose 自动创建，显式 `name: verse.net`）。
 
-### 锁定版本（2026-12-01 核对）
+### 锁定版本（2026-12-11 核对）
 
 | 组件 | 版本 | 依据 |
 |---|---|---|
-| Go | `1.27.4-alpine` | go.dev Release History：1.27.4（2026-11-10）为最新稳定版 |
+| Go | `1.27.5-alpine` | go.dev 2026-12-08 安全发布：1.27.5 修复 encoding/json GO-2026-7038（CVE-2026-97050）；1.27.0–1.27.4 受影响 |
 | Node.js | `26-alpine` | nodejs.org：v26.14.0（2026-11-30）为最新 LTS；v27 仍是 Alpha |
 | .NET | `10.0-alpine` | dotnet.microsoft.com：10.0.15（2026-11-10）为最新 LTS 补丁；11.0 为 STS，项目仍锁 net10.0 |
 | PostgreSQL | `19.0-alpine3.24` | postgresql.org：19.0（2026-11-19 发布）为最新大版本 |

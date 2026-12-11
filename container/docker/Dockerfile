@@ -11,7 +11,7 @@ ARG NPM_REGISTRY=https://registry.npmjs.org
 # NUGET_SOURCE sets the NuGet v3 source
 ARG NUGET_SOURCE=https://api.nuget.org/v3/index.json
 # GO_BASE_IMAGE overrides the Go builder image (e.g. docker.1ms.run/library/golang:...)
-ARG GO_BASE_IMAGE=golang:1.27.4-alpine
+ARG GO_BASE_IMAGE=golang:1.27.5-alpine
 # NODE_BASE_IMAGE overrides the Node builder image
 ARG NODE_BASE_IMAGE=node:26-alpine
 # DOTNET_SDK_IMAGE overrides the .NET SDK image
@@ -22,8 +22,9 @@ ARG DOTNET_ASPNET_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0-alpine
 # ===============================================
 # Stage 1: Build Backend (Go Verse Engine :2048)
 # ===============================================
-# Go 1.27.4 (latest stable, 2026-11-10). All dependencies are pure Go
-# (modernc/glebarez sqlite), so CGO is disabled and no C compiler is needed.
+# Go 1.27.5 (security fix for GO-2026-7038 in encoding/json, 2026-12-08).
+# All dependencies are pure Go (modernc/glebarez sqlite), so CGO is disabled
+# and no C compiler is needed.
 FROM ${GO_BASE_IMAGE} AS builder-backend
 
 ARG ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine
