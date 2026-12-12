@@ -21,7 +21,7 @@ require (
 	github.com/mozillazg/go-pinyin v0.21.0
 	github.com/valkey-io/valkey-go v1.0.80
 	github.com/valkey-io/valkey-go/valkeycompat v1.0.80
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/gorm v1.31.2
 )
