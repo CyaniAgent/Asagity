@@ -118,9 +118,11 @@ jobs:
           # 与 13 个 csproj 的 <TargetFramework>net10.0</TargetFramework> 对齐。
           # ubuntu-latest 预装 11.x：无 global.json 时 muxer 选最高版本（11.0.100），
           # 其 Blazor scoped-CSS/HotReload 校验会把 HotReload lib.module.js 判为
-          # 无匹配 endpoint 而报错。仓库根 global.json 把 SDK 钉在 10.0.x
-          # （rollForward: latestFeature），与此处安装版本协同，确保 CI 用 10.0.x 构建。
-          dotnet-version: '10.0.x'
+          # 无匹配 endpoint 而报错。仓库根 global.json 钉 10.0.0 + latestFeature；
+          # 此处显式装 10.0.116（内含 runtime 10.0.16，修复 CVE-2026-128145），
+          # 避免 10.0.x 浮动解析到未修补的 runtime。
+          # 见 docs/roadmap/dotnet-security-fix-roadmap.md S0-02。
+          dotnet-version: '10.0.116'
       # Verse.slnx 收录全部 13 个项目（Api/Data/Shared/9 Modules/Tests）
       - run: dotnet build Verse.slnx --nologo
       # 复用上一步构建产物，不重复编译
