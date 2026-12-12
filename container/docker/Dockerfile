@@ -15,9 +15,10 @@ ARG GO_BASE_IMAGE=golang:1.27.5-alpine
 # NODE_BASE_IMAGE overrides the Node builder image
 ARG NODE_BASE_IMAGE=node:26-alpine
 # DOTNET_SDK_IMAGE overrides the .NET SDK image
-ARG DOTNET_SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0-alpine
+ARG DOTNET_SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.116-alpine
 # DOTNET_ASPNET_IMAGE overrides the .NET runtime image
-ARG DOTNET_ASPNET_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0-alpine
+# 10.0.16 includes the CVE-2026-128145 fix (JSON/CBOR CPU DoS).
+ARG DOTNET_ASPNET_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16-alpine
 
 # ===============================================
 # Stage 1: Build Backend (Go Verse Engine :2048)

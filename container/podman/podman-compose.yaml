@@ -72,8 +72,8 @@ services:
         NUGET_SOURCE: ${NUGET_SOURCE:-https://api.nuget.org/v3/index.json}
         GO_BASE_IMAGE: ${GO_BASE_IMAGE:-golang:1.27.5-alpine}
         NODE_BASE_IMAGE: ${NODE_BASE_IMAGE:-node:26-alpine}
-        DOTNET_SDK_IMAGE: ${DOTNET_SDK_IMAGE:-mcr.microsoft.com/dotnet/sdk:10.0-alpine}
-        DOTNET_ASPNET_IMAGE: ${DOTNET_ASPNET_IMAGE:-mcr.microsoft.com/dotnet/aspnet:10.0-alpine}
+        DOTNET_SDK_IMAGE: ${DOTNET_SDK_IMAGE:-mcr.microsoft.com/dotnet/sdk:10.0.116-alpine}
+        DOTNET_ASPNET_IMAGE: ${DOTNET_ASPNET_IMAGE:-mcr.microsoft.com/dotnet/aspnet:10.0.16-alpine}
     container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_app
     env_file:
       - ./podman.env
