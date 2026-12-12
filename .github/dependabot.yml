@@ -1,5 +1,4 @@
-# Dependabot — 全仓依赖版本自动跟踪（根治 2026-11 审查发现的手动漂移：
-# 4 个 GitHub Actions 落后 1~3 个大版本、68 个 Go 模块 + 23 个 npm 包过时）。
+# Dependabot — 全仓依赖版本自动跟踪。
 #
 # PR 节奏：每周一次、每生态独立开 PR；security fixes 不受 schedule 限制。
 # PR 标题走 Conventional Commits（chore(deps): ...），可直接走常规 review 流程。
