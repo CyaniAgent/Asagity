@@ -6,9 +6,10 @@ go 1.26.1
 // GOTOOLCHAIN=auto 自动切换到已修复版本。历史：go1.26.10 修 crypto/x509
 // 等 13 项；go1.26.11 修 net/http GO-2026-6859（MaxBytesReader header race，
 // 2026-11-11）；go1.26.12 修 2026-12-08 批次（GO-2026-7051/7052/7037/7039/7049，
-// CVE-2026-97044/97047/97048/97049/97053）。升级漏洞时同步抬高此行
-// （CI security job 依赖它）。
-toolchain go1.26.12
+// CVE-2026-97044/97047/97048/97049/97053）；go1.27.5 同批修复该批 stdlib 漏洞及
+// encoding/json GO-2026-7038（CVE-2026-97050），并与容器 Go 基础镜像一致。
+// 升级漏洞时同步抬高此行（CI go-version-file / security job 依赖它）。
+toolchain go1.27.5
 
 require (
 	github.com/blevesearch/bleve/v2 v2.6.4

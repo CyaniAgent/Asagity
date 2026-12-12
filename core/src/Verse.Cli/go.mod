@@ -3,9 +3,10 @@ module github.com/CyaniAgent/Asagity/core/src/Verse.Cli
 go 1.26.1
 
 // 与 Verse.Engine 对齐的工具链下限（govulncheck/gosec 之外，dump-dev-version
-// workflow 用 go-version-file 读本文件）：go1.26.12 修 2026-12-08 stdlib 批次
-// （GO-2026-7051/7052/7037/7039/7049）。
-toolchain go1.26.12
+// workflow 用 go-version-file 读本文件）：go1.27.5 修 2026-12-08 stdlib 批次
+// （GO-2026-7051/7052/7037/7039/7049）及 encoding/json GO-2026-7038，
+// 与容器 Go 基础镜像一致。
+toolchain go1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2
