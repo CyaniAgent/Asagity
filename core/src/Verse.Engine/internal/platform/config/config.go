@@ -51,8 +51,12 @@ type Config struct {
 	TimeZone string
 }
 
-// weakSecrets is the set of JWT secrets that are rejected in production.
-var weakSecrets = map[string]bool{"asagity_secret_miku_39": true, "": true}
+// isWeakSecret rejects the known dev default, empty values and any unresolved
+// REPLACE_ME placeholder from .env.example. Kept in sync with Verse.Shared/JwtSecrets.cs.
+func isWeakSecret(secret string) bool {
+	return secret == "" || secret == "asagity_secret_miku_39" ||
+		strings.Contains(strings.ToUpper(secret), "REPLACE_ME")
+}
 
 func Load() (Config, error) {
 	loadEnv()
@@ -102,7 +106,7 @@ func Load() (Config, error) {
 	}
 
 	// JWT secret validation.
-	if weakSecrets[cfg.JwtSecret] {
+	if isWeakSecret(cfg.JwtSecret) {
 		if resolvedMode == mode.Production {
 			return Config{}, fmt.Errorf("JWT_SECRET must be set to a strong value in production")
 		}

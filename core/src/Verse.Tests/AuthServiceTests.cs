@@ -19,7 +19,9 @@ namespace Verse.Tests;
 /// docs/migrate/auth-to-dotnet.md §8.</summary>
 public sealed class AuthServiceTests : IDisposable
 {
-    private const string Secret = "auth-tests-secret";
+    // >=32 chars: production validation applies when ASAGITY_MODE is unset,
+    // and tests should use a realistic strong secret rather than a short one.
+    private const string Secret = "auth-tests-secret-32-bytes-minimum-v1";
     private readonly SqliteConnection _keepAlive;
     private readonly VerseDbContext _db;
     private readonly IRefreshTokenStore _tokens = new InMemoryRefreshTokenStore();
