@@ -858,5 +858,11 @@
     "mock": "モックデータ",
     "palette": "テーマパレット",
     "hint": "カテゴリ別に現在のデザイン言語をプレビューします。すべてモックです。"
+  },
+  "userMenu": {
+    "account": "アカウントメニュー",
+    "switchAccount": "アカウントを切り替え",
+    "manageAccounts": "複数アカウント管理",
+    "comingSoon": "近日公開"
   }
 }

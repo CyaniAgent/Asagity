@@ -2,7 +2,6 @@
 
 import { BrandBlock } from "./BrandBlock";
 import { ConnectionPill } from "./ConnectionPill";
-import { ThemeToggle } from "./ThemeToggle";
 import { NotificationCenter } from "./NotificationCenter";
 import { UserAvatar } from "./UserAvatar";
 
@@ -26,7 +25,6 @@ export function TopBar() {
       {/* 右：顶栏组件 + 通知中心 + 用户头像 */}
       <div className="flex items-center gap-2 shrink-0">
         <ConnectionPill />
-        <ThemeToggle />
         <NotificationCenter />
         <UserAvatar />
       </div>

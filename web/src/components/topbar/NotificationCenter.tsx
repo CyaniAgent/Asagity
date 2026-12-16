@@ -57,13 +57,15 @@ export function NotificationCenter() {
   return (
     <div ref={rootRef} className="relative">
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
-        className="relative size-9 grid place-items-center shrink-0 rounded-full text-gray-500 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+        aria-label={unread > 0 ? `${t("tabs.notifications")}（${unread} 条未读）` : t("tabs.notifications")}
         title={t("tabs.notifications")}
+        className="relative size-9 grid place-items-center shrink-0 rounded-full text-fgdim hover:text-fg hover:bg-fg/5 transition-colors"
       >
-        <Icon name="notifications" fontSize={20} />
+        <span aria-hidden><Icon name="notifications" fontSize={20} /></span>
         {unread > 0 && (
-          <span className="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-4 text-center tabular-nums">
+          <span aria-hidden className="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 rounded-full bg-bad text-onbad text-[10px] font-bold leading-4 text-center tabular-nums">
             {unread > 99 ? "99+" : unread}
           </span>
         )}

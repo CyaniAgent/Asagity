@@ -858,5 +858,11 @@
     "mock": "模拟数据",
     "palette": "主题色板",
     "hint": "按类别预览当前设计语言。所有内容均为模拟。"
+  },
+  "userMenu": {
+    "account": "账户菜单",
+    "switchAccount": "切换账号",
+    "manageAccounts": "多用户管理",
+    "comingSoon": "开发中"
   }
 }

@@ -1,13 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Popover } from "@astryxdesign/core/Popover";
+import { Text } from "@astryxdesign/core/Text";
 import { ClientLink as Link } from "@/components/ui/ClientLink";
 import { useRouter } from "@/hooks/useRouter";
 import { useUserStore } from "@/stores/user";
 import { Icon } from "@/components/ui/Icon";
 import { useI18n } from "@/components/providers/I18nProvider";
 
-/** 用户头像 + 下拉（主页 / 设置 / 退出，搬运自旧 MainLayout） */
+/**
+ * 用户头像 + 账户菜单。
+ *
+ * 结构（docs/design/topbar-and-user-menu.md §5）：
+ * 身份行 → <hr> → 多用户组（条件渲染）→ 多用户管理（禁用/开发中）→ <hr> → 设置 → 退出。
+ * 单用户不显示多用户组；单选账号用 aria-checked，勾选标记由 CSS ::before 渲染。
+ */
 export function UserAvatar() {
   const { t } = useI18n();
   const router = useRouter();
@@ -16,68 +25,121 @@ export function UserAvatar() {
   const userName = useUserStore((s) => s.user?.name);
   const logout = useUserStore((s) => s.logout);
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open ]);
+  // 项目当前为单用户模型：多账号列表为空，整组不渲染。
+  const accounts: { username: string; name: string; avatar?: string }[] = [];
+
+  const itemCls =
+    "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-fg hover:bg-fg/5 transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
-    <div ref={rootRef} className="relative">
-      <button
-        onClick={() => (username ? router.push(`/user/${username}`) : setOpen(!open))}
-        className="size-8 rounded-full overflow-hidden ring-2 ring-brand/50 hover:ring-brand transition-all cursor-pointer shrink-0 grid place-items-center"
-      >
-        {userAvatar ? (
-          <img src={userAvatar} width={32} height={32} className="w-full h-full object-cover" alt="Avatar" />
-        ) : (
-          <div className="w-full h-full bg-brand/20 flex items-center justify-center">
-            <Icon name="person" className="text-fgaccent" fontSize={16} />
-          </div>
-        )}
-      </button>
-
-      {open && (
-        <div className="absolute right-0 top-11 z-[100] w-72 bg-white/90 dark:bg-gray-900/90 backdrop-blur-2xl border border-white/20 dark:border-gray-700/50 rounded-2xl shadow-2xl shadow-black/20 p-4 animate-[fadeInUp_0.15s_ease-out]">
-          <div
-            className="flex items-center gap-3 mb-4 pb-4 border-b border-gray-200/50 dark:border-gray-800/50 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 -mx-4 -mt-4 px-4 pt-4 rounded-t-2xl transition-colors"
-            onClick={() => {
-              router.push(`/user/${username}`);
-              setOpen(false);
-            }}
+    <Popover
+      label={t("userMenu.account")}
+      placement="below"
+      width={272}
+      isOpen={open}
+      onOpenChange={setOpen}
+      content={
+        <div className="p-2">
+          {/* 身份行：链接到个人页 */}
+          <Link
+            href={username ? `/user/${username}` : "/settings/profile"}
+            onClick={() => setOpen(false)}
+            className={itemCls}
           >
-            <img src={userAvatar} width={40} height={40} className="w-10 h-10 rounded-full object-cover" alt="Avatar" />
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold text-gray-900 dark:text-white">{userName}</span>
-              <span className="text-xs text-gray-500 dark:text-gray-400">@{username}</span>
-            </div>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Link
-              href="/settings/profile"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-gray-700 dark:text-gray-300 hover:bg-brand/10 transition-colors"
-            >
-              <Icon name="settings" fontSize={16} />
-              {t("header.settings")}
-            </Link>
-            <button
-              onClick={() => { logout(); setOpen(false); }}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
-            >
-              <Icon name="close" fontSize={16} />
-              {t("header.logout")}
-            </button>
-          </div>
+            {userAvatar ? (
+              <img src={userAvatar} alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-full object-cover" />
+            ) : (
+              <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand/10">
+                <Icon name="person" fontSize={16} className="text-fgaccent" />
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <Text as="span" type="label" weight="semibold" display="block" className="truncate">
+                {userName || username || t("tabs.home")}
+              </Text>
+              {username && (
+                <Text as="span" type="supporting" color="secondary" display="block" className="truncate">
+                  @{username}
+                </Text>
+              )}
+            </span>
+          </Link>
+
+          {accounts.length > 0 && (
+            <>
+              <hr aria-hidden className="my-1 border-line" />
+              <div role="group" aria-label={t("userMenu.switchAccount")}>
+                {accounts.map((account) => {
+                  const active = account.username === username;
+                  return (
+                    <button
+                      key={account.username}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      onClick={() => setOpen(false)}
+                      className={`${itemCls} user-menu-radio`}
+                    >
+                      {account.avatar ? (
+                        <img src={account.avatar} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" />
+                      ) : (
+                        <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-fg/10">
+                          <Icon name="person" fontSize={12} />
+                        </span>
+                      )}
+                      <Text as="span" type="label" className="min-w-0 flex-1 truncate">{account.name}</Text>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* 多用户管理：结构项常驻，但未实现 → 禁用 + 开发中 */}
+          <button
+            type="button"
+            aria-disabled="true"
+            title={t("userMenu.comingSoon")}
+            className={`${itemCls} pointer-events-none`}
+          >
+            <Icon name="user_cog" fontSize={16} className="text-fgdim" />
+            <Text as="span" type="label" className="min-w-0 flex-1">{t("userMenu.manageAccounts")}</Text>
+            <Text as="span" type="supporting" color="secondary" aria-hidden className="hint text-[11px]">
+              {t("userMenu.comingSoon")}
+            </Text>
+          </button>
+
+          <hr aria-hidden className="my-1 border-line" />
+
+          <Link href="/settings/profile" onClick={() => setOpen(false)} className={itemCls}>
+            <Icon name="settings" fontSize={16} className="text-fgdim" />
+            <Text as="span" type="label">{t("header.settings")}</Text>
+          </Link>
+          <button
+            type="button"
+            onClick={() => { void logout(); setOpen(false); router.replace("/"); }}
+            className={`${itemCls} text-bad hover:bg-bad/10`}
+          >
+            <Icon name="close" fontSize={16} />
+            <Text as="span" type="label">{t("header.logout")}</Text>
+          </button>
         </div>
-      )}
-    </div>
+      }
+    >
+      <IconButton
+        variant="ghost"
+        size="lg"
+        label={t("userMenu.account")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="size-9 rounded-full ring-2 ring-brand/50 hover:ring-brand"
+        icon={userAvatar ? (
+          <img src={userAvatar} alt="" width={32} height={32} className="h-8 w-8 rounded-full object-cover" />
+        ) : (
+          <Icon name="person" fontSize={18} />
+        )}
+      />
+    </Popover>
   );
 }

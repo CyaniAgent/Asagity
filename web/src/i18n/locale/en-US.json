@@ -858,5 +858,11 @@
     "mock": "Mock data",
     "palette": "Theme palette",
     "hint": "Preview the current design language by category. All content is mocked."
+  },
+  "userMenu": {
+    "account": "Account menu",
+    "switchAccount": "Switch account",
+    "manageAccounts": "Manage accounts",
+    "comingSoon": "Coming soon"
   }
 }

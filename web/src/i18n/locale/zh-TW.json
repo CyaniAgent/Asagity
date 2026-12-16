@@ -858,5 +858,11 @@
     "mock": "模擬資料",
     "palette": "主題色板",
     "hint": "依類別預覽當前設計語言。所有內容均為模擬。"
+  },
+  "userMenu": {
+    "account": "帳戶選單",
+    "switchAccount": "切換帳號",
+    "manageAccounts": "多用戶管理",
+    "comingSoon": "開發中"
   }
 }

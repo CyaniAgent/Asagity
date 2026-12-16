@@ -35,6 +35,7 @@
   --color-okmuted: var(--color-success-muted);
   --color-bad: var(--color-error);
   --color-badmuted: var(--color-error-muted);
+  --color-onbad: var(--color-on-error);
   --color-warn: var(--color-warning);
   --color-warnmuted: var(--color-warning-muted);
   --color-line: var(--color-border);
@@ -295,6 +296,21 @@ code, kbd, samp, pre {
   .playground-flavor {
     color: contrast-color(var(--color-accent));
   }
+}
+
+[role="img"] {
+  color: inherit;
+}
+
+/* 用户菜单账号单选：固定图标槽 + CSS 勾选标记（不额外播报图标） */
+.user-menu-radio::before {
+  content: "";
+  flex: none;
+  inline-size: 1.25rem;
+}
+.user-menu-radio[aria-checked="true"]::before {
+  content: "✓" / "";
+  color: var(--color-fgaccent);
 }
 
 /* ── 更多菜单出入场（design-standard：150ms 季节 fast + --ease-standard）──
