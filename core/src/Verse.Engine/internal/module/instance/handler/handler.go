@@ -4,15 +4,17 @@ import (
 	"net/http"
 
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/module/instance/service"
+	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/health"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/httpx"
 )
 
 type Handler struct {
 	service *service.Service
+	report  func() health.Report
 }
 
-func New(service *service.Service) *Handler {
-	return &Handler{service: service}
+func New(service *service.Service, report func() health.Report) *Handler {
+	return &Handler{service: service, report: report}
 }
 
 func (h *Handler) Root(w http.ResponseWriter, r *http.Request) {
@@ -22,8 +24,9 @@ func (h *Handler) Root(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+func (h *Handler) Health(w http.ResponseWriter, _ *http.Request) {
+	report := h.report()
+	httpx.WriteJSON(w, report.HTTPStatus(), report)
 }
 
 func (h *Handler) Version(w http.ResponseWriter, r *http.Request) {

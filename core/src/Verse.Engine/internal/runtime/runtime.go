@@ -67,15 +67,15 @@ func Serve(cfg config.Config, md mode.Mode) error {
 			return fmt.Errorf("open lite stack: %w", err)
 		}
 		defer closeClients(clients)
-		return serveApp(cfg, clients, addr)
+		return serveApp(cfg, clients, addr, md)
 	default:
 		log.Printf("[runtime] mode=production: PostgreSQL + Redis on %s", addr)
 		return serveProduction(cfg, addr)
 	}
 }
 
-func serveApp(cfg config.Config, clients *database.Clients, addr string) error {
-	application := app.New(cfg, clients)
+func serveApp(cfg config.Config, clients *database.Clients, addr string, md mode.Mode) error {
+	application := app.New(cfg, clients, md)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -155,7 +155,7 @@ func serveProduction(cfg config.Config, addr string) error {
 	}
 	defer closeClients(clients)
 
-	return serveApp(cfg, clients, addr)
+	return serveApp(cfg, clients, addr, mode.Production)
 }
 
 func runInitDatabase(initMode string) bool {

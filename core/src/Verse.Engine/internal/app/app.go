@@ -20,7 +20,9 @@ import (
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/config"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/database"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/event"
+	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/health"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/httpx"
+	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/mode"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/search"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/ws"
 )
@@ -35,7 +37,7 @@ type App struct {
 	httpServer *http.Server
 }
 
-func New(cfg config.Config, clients *database.Clients) *App {
+func New(cfg config.Config, clients *database.Clients, md mode.Mode) *App {
 	mux := chi.NewRouter()
 
 	mux.Use(middleware.Recoverer)
@@ -69,7 +71,9 @@ func New(cfg config.Config, clients *database.Clients) *App {
 		}
 	}
 
-	instancemodule.Register(mux, cfg, clients)
+	instancemodule.Register(mux, cfg, clients, md, health.Core{
+		EventBusOK: eventBus != nil, WebSocketOK: wsServer != nil, SearchOK: searchEngine != nil,
+	})
 	usermodule.Register(mux, cfg, clients, eventBus)
 	assetmodule.Register(mux, cfg, clients)
 	drivemodule.Register(mux, cfg, clients)

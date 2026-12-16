@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	notedto "github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/module/note/dto"
+	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/health"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/httpx"
 )
 
@@ -102,7 +103,8 @@ func (s *Server) Router() *chi.Mux {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"name": "Asagity Core", "mode": "databaseless-mock"})
 	})
 	mux.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-		httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		report := health.MockReport()
+		httpx.WriteJSON(w, report.HTTPStatus(), report)
 	})
 	mux.Get("/api/meta/version", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, map[string]string{"name": "Asagity Core", "version": "mock"})
