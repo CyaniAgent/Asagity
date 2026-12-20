@@ -145,7 +145,7 @@ lastHealthCheckAt: number | null;
 |---|---|---|
 | P0 | 本文定稿（维护态已标开发中） | 决策闭合 |
 | P1 | Go Engine 健康端点按模式升级 + 统一包络 | ✅ 已完成（2026-12-16）：`platform/health` 聚合器 + lite 跳过 DB/Valkey + 单测 |
-| P2 | .NET `/healthz/service` + API 端点补 component | curl 三端点包络一致；模块数正确 |
+| P2 | .NET `/healthz/service` + API 端点补 component | ✅ 已完成（2026-12-17）：统一 `ComponentHealthReport`，lite 冒烟两端点 200；86 单测通过 |
 | P3 | nginx / Vite / Dockerfile HEALTHCHECK / CLI doctor | 容器内三探针全绿；F-22 关闭 |
 | P4 | 前端 store 三路探针 + 派生兼容 + 单测 | vitest 三态矩阵通过 |
 | P5 | UI 卡片（按 `connection-status-card.md`） | 按钮/popover/四语/双通道/重新检测全过 |

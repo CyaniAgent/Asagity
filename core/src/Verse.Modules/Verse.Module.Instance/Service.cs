@@ -14,7 +14,7 @@ public static class InstanceErrors
 public interface IInstanceService
 {
     RootResponse Root();
-    HealthResponse Health();
+    ComponentHealthReport Health();
     VersionResponse Version();
     MetaResponse Meta();
     IReadOnlyList<InstanceSetting> GetAllSettings();

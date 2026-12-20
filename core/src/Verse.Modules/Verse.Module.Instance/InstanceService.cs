@@ -11,7 +11,16 @@ public sealed class InstanceService(
 {
     public RootResponse Root() => new("Asagity Core", "bootstrap");
 
-    public HealthResponse Health() => new("ok");
+    public ComponentHealthReport Health() => new(
+        "api", dataOptions.Mode.ToString().ToLowerInvariant(),
+        ComponentHealthReport.Ok, null,
+        configuration["APP_VERSION"] ?? "dev",
+        DateTime.UtcNow.ToString("O"),
+        new Dictionary<string, HealthCheck>
+        {
+            ["process"] = HealthCheck.OK(),
+            ["routing"] = HealthCheck.OK(),
+        });
 
     public VersionResponse Version() =>
         new("Asagity Core", configuration["APP_VERSION"] ?? "dev",

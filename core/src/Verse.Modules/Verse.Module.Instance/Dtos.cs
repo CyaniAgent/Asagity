@@ -7,9 +7,6 @@ public sealed record RootResponse(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("mode")] string Mode);
 
-public sealed record HealthResponse(
-    [property: JsonPropertyName("status")] string Status);
-
 /// <summary>Ported from Go <c>instance/dto.VersionResponse</c>.
 /// Runtime is the self-describing .NET runtime version (e.g. ".NET 10.0.0"),
 /// feeding the web 系统信息 window · 服务端版本 row.</summary>

@@ -13,6 +13,10 @@ public static class ApiResults
     public static IResult Ok(object? data) =>
         Results.Json(new { ok = true, data });
 
+    /// <summary>Success envelope with an explicit status (health degraded → 503).</summary>
+    public static IResult OkAt(int statusCode, object? data) =>
+        Results.Json(new { ok = true, data }, statusCode: statusCode);
+
     public static IResult Created(object? data) =>
         Results.Json(new { ok = true, data }, statusCode: StatusCodes.Status201Created);
 

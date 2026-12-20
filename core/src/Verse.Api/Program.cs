@@ -6,6 +6,7 @@
 // search, federation). See docs/architecture/tech-stack-audit.md.
 
 using Verse.Api.Infrastructure;
+using Verse.Api.Health;
 using Verse.Api.Middlewares;
 using Verse.Data;
 using Verse.Module.Asset;
@@ -17,6 +18,7 @@ using Verse.Module.Music;
 using Verse.Module.Note;
 using Verse.Module.Shell;
 using Verse.Module.User;
+using Verse.Shared;
 
 // Load the repository .env before anything reads configuration, so the .NET
 // API and the Go engine share the same secrets and ports.
@@ -46,6 +48,13 @@ MusicModule.AddServices(builder.Services);
 NoteModule.AddServices(builder.Services);
 ShellModule.AddServices(builder.Services);
 UserModule.AddServices(builder.Services);
+
+// Service-layer readiness: mapped routes prove which modules are registered;
+// PG/Valkey connectivity stays with the Engine probe.
+builder.Services.AddSingleton<IApiSurfaceProbe>(sp =>
+    new EndpointDataSourceProbe(sp.GetRequiredService<EndpointDataSource>()));
+builder.Services.AddSingleton(ServiceHealthOptions.Default);
+builder.Services.AddScoped<IServiceHealthService, ServiceHealthService>();
 
 var app = builder.Build();
 
@@ -81,5 +90,11 @@ MusicModule.Register(app);
 NoteModule.Register(app);
 ShellModule.Register(app);
 UserModule.Register(app);
+
+app.MapGet("/healthz/service", (IServiceHealthService svc) =>
+{
+    var report = svc.Check();
+    return ApiResults.OkAt(report.HttpStatus, report);
+});
 
 app.Run();

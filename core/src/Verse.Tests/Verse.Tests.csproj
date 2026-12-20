@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Verse.Api\Verse.Api.csproj" />
     <ProjectReference Include="..\Verse.Shared\Verse.Shared.csproj" />
     <ProjectReference Include="..\Verse.Data\Verse.Data.csproj" />
     <ProjectReference Include="..\Verse.Modules\Verse.Module.Auth\Verse.Module.Auth.csproj" />
