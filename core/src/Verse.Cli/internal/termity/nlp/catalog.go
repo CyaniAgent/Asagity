@@ -77,12 +77,12 @@ func Tf(key string, lang Lang, args ...any) string {
 	return fmt.Sprintf(T(key, lang), args...)
 }
 
-// CanonicalVerbs mirrors the 15 verbs in internal/termity's registry. Keep the
+// CanonicalVerbs mirrors the verbs in internal/termity's registry. Keep the
 // two lists in sync; S2 will add a compile-time cross-check in the termity
 // package (nlp must not import termity to avoid an import cycle).
 var CanonicalVerbs = []string{
 	"start", "stop", "restart", "destroy", "status", "health", "doctor",
-	"logs", "dev", "app", "db", "mode", "recent", "help", "exit",
+	"logs", "dev", "app", "db", "mode", "lang", "deps", "recent", "help", "exit",
 }
 
 func unique(list []string) []string {
@@ -131,9 +131,15 @@ func slotKeys(kind string) []string {
 	case "flag":
 		return []string{"follow", "off"}
 	case "action":
-		return []string{"list", "enable", "disable", "build", "cache-clean"}
+		return []string{"list", "enable", "disable", "build", "cache-clean", "install", "verify"}
 	case "target":
 		return []string{"core", "service", "web", "all"}
+	case "deptarget":
+		return []string{"go", "dotnet", "all"}
+	case "lang":
+		return []string{"auto", "zh", "en", "ja"}
+	case "provider":
+		return []string{"docker", "podman", "package", "panel", "apple", "manual"}
 	}
 	return nil
 }

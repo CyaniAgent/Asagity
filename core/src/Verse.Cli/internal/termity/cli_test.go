@@ -1,6 +1,8 @@
 package termity
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -94,6 +96,94 @@ func TestDispatchPersistsModeAndLang(t *testing.T) {
 	lookup("lang").Run([]string{"ja"}, m.env)
 	if m.env.Lang != nlp.Ja {
 		t.Errorf("handler did not persist /lang: %s", m.env.Lang)
+	}
+}
+
+func TestDBInstallMenuAndCancel(t *testing.T) {
+	m := newTestModel(t)
+	m.input.SetValue("/db install")
+	next, _ := m.submit()
+	got := next.(model)
+	if got.dbFlow == nil || !got.dbFlow.selecting {
+		t.Fatalf("expected selection flow, got %+v", got.dbFlow)
+	}
+	if !strings.Contains(transcriptText(got.transcript), "Install database") {
+		t.Errorf("menu title missing: %q", transcriptText(got.transcript))
+	}
+	next, _ = got.dbFlowCancel()
+	got = next.(model)
+	if got.dbFlow != nil {
+		t.Error("cancel should clear the flow")
+	}
+	if !strings.Contains(transcriptText(got.transcript), "aborted") {
+		t.Errorf("cancel did not print aborted: %q", transcriptText(got.transcript))
+	}
+}
+
+func TestDBInstallFlowCollectsCredentialsWithoutJournalingPassword(t *testing.T) {
+	m := newTestModel(t)
+	m.input.SetValue("/db install docker")
+	next, _ := m.submit()
+	got := next.(model)
+	if got.dbFlow == nil || got.dbFlow.selecting || len(got.dbFlow.prompts) != 3 {
+		t.Fatalf("expected docker prompts, got %+v", got.dbFlow)
+	}
+	next, _ = got.dbFlowSubmit("mydb")
+	got = next.(model)
+	next, _ = got.dbFlowSubmit("myuser")
+	got = next.(model)
+	// Empty password must be rejected and stay in the flow.
+	next, _ = got.dbFlowSubmit("")
+	got = next.(model)
+	if got.dbFlow == nil {
+		t.Fatal("empty password should keep the flow open")
+	}
+	next, _ = got.dbFlowSubmit("testpass123")
+	got = next.(model)
+	if got.dbFlow != nil {
+		t.Error("flow should finish after the password")
+	}
+	if got.env.DBCreds.Name != "mydb" || got.env.DBCreds.User != "myuser" || got.env.DBCreds.Password != "testpass123" {
+		t.Errorf("creds = %+v", got.env.DBCreds)
+	}
+	// The journal records the canonical command but never the password.
+	var journal strings.Builder
+	_ = filepath.Walk(got.env.Cfg.VerseDir, func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			data, readErr := os.ReadFile(path)
+			if readErr == nil {
+				journal.Write(data)
+			}
+		}
+		return nil
+	})
+	if !strings.Contains(journal.String(), "/db install docker") {
+		t.Errorf("journal missing canonical command:\n%s", journal.String())
+	}
+	if strings.Contains(journal.String(), "testpass123") {
+		t.Errorf("password leaked into the journal:\n%s", journal.String())
+	}
+}
+
+func TestSubmitNaturalLanguageDBInstall(t *testing.T) {
+	m := newTestModel(t)
+	m.input.SetValue("安装数据库")
+	next, _ := m.submit()
+	got := next.(model)
+	if got.dbFlow == nil || !got.dbFlow.selecting {
+		t.Fatalf("NL install should open the selection menu, got %+v", got.dbFlow)
+	}
+}
+
+func TestSubmitQuitAliases(t *testing.T) {
+	for _, line := range []string{"/q", "/quit", "/exit"} {
+		m := newTestModel(t)
+		m.input.SetValue(line)
+		next, _ := m.submit()
+		got := next.(model)
+		if !got.quitting {
+			t.Errorf("%s should quit like /exit", line)
+		}
 	}
 }
 

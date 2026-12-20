@@ -74,7 +74,21 @@ try:
 
     send_until("status", "SERVICE")
 
+    send_until("/deps install bogus", "/deps [install|verify]")
+
     send_until("ステータスを確認", "コアエンジン")
+
+    send_until("/db install", "Install database")
+    # Esc cancels the provider selection; nothing is installed.
+    start = len(out)
+    os.write(fd, b"\x1b")
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        drain(0.15)
+        if b"aborted" in out[start:]:
+            break
+    else:
+        raise AssertionError("db install flow did not abort on esc")
 
     send_until("/lang zh", "回复语言")
 

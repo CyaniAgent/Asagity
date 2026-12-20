@@ -28,12 +28,12 @@
     "desc.logs": "直近50行、-f で追随、off で解除",
     "desc.dev": "開発ツール: git 連動ビルド、冗長キャッシュ削除",
     "desc.app": "インストール済み .aap アプリを管理",
-    "desc.db": "データベースのモード、パス、作成済みアカウント",
+    "desc.db": "DB 状態、またはインストール（/db install）",
     "desc.mode": "セッションモードの表示・切替",
     "desc.lang": "応答言語の表示・切替",
     "desc.recent": "過去のセッション一覧、id 付きでコマンド履歴を表示",
     "desc.help": "ヘルプ",
-    "desc.exit": "CLI を終了（Ctrl+C / Ctrl+D も可）",
+    "desc.exit": "CLI を終了（/q、/quit、Ctrl+C / Ctrl+D も可）",
     "usage.line": "使い方: %s",
     "err.unknown_suggest": "不明なコマンド /%s —— /%s ですか？",
     "err.unknown": "不明なコマンド /%s —— /help を入力してください",
@@ -72,7 +72,36 @@
     "dev.clean": "git · 作業ツリーはクリーン — 変更なし",
     "dev.no_cache": "ビルドキャッシュはありません — すでにクリーン",
     "dev.nothing": "削除するものはありません",
-    "confirm.keys": "  [y/N/esc]"
+    "confirm.keys": "  [y/N/esc]",
+    "desc.deps": "Go と .NET の依存関係をインストール（go|dotnet|all）",
+    "deps.installing": "%s の依存関係をインストール中 …",
+    "deps.installed": "%s の依存関係をインストールしました",
+    "deps.verifying": "%s の依存関係を検証中 …",
+    "deps.verified": "%s の依存関係を検証しました",
+    "deps.failed": "失敗: %s",
+    "db.install.title": "データベースをインストール — 方式を選択（Enter で既定）:",
+    "db.install.invalid": "無効な選択です",
+    "db.invalid_value": "無効な値です",
+    "db.password_required": "パスワードを入力してください。",
+    "db.prompt.dbname": "データベース名 [%s]: ",
+    "db.prompt.user": "ユーザー名 [%s]: ",
+    "db.prompt.password": "データベースパスワード: ",
+    "db.prompt.host": "PostgreSQL ホスト [%s]: ",
+    "db.prompt.port": "PostgreSQL ポート [%s]: ",
+    "db.package.guided": "sudo で次のコマンドを実行し、再度 /db install package を実行して設定を完了してください:",
+    "db.manual.guided": "手動セットアップガイド: docs/setup/database-manual-install.md — インストール後に /db install manual を再実行して設定してください。",
+    "db.apple.guided": "Apple Container は Apple silicon の macOS 26+ が必要です。v1 では Docker または手動インストールへ誘導します。docs/setup/database-manual-install.md を参照してください。",
+    "db.panel.missing": "パネル [%s] を検出しましたが PostgreSQL/Valkey が未インストールです。パネル UI でインストール後、再度 /db install panel を実行してください。",
+    "db.windows.guided": "Windows では WSL2（Ubuntu）内で versetool を実行するか、docs/setup/database-manual-install.md を参照してください。",
+    "db.done": "データベースの準備完了: %s:%d（DB=%s ユーザー=%s）。次へ: /start prod",
+    "db.sql_hint": "次の SQL でユーザー/データベースを作成してください:",
+    "provider.docker": "Docker（推奨）",
+    "provider.podman": "Podman",
+    "provider.package": "パッケージマネージャ",
+    "provider.panel": "パネルの既存インスタンス（宝塔 / 1Panel）",
+    "provider.apple": "Apple Container（macOS 26+）",
+    "provider.manual": "手動インストール（ガイド）",
+    "db.panel.notfound": "このホストでは宝塔 / 1Panel が検出されませんでした。"
   },
   "verbs": {
     "start": [
@@ -125,6 +154,9 @@
       "アプリ"
     ],
     "db": [
+      "データベースを構築",
+      "データベースをセットアップ",
+      "データベースをインストール",
       "データベース状態",
       "DB状態"
     ],
@@ -145,6 +177,18 @@
       "終了する",
       "退出",
       "さようなら"
+    ],
+    "deps": [
+      "依存関係をインストール",
+      "依存関係を検証",
+      "依存関係を確認",
+      "依存関係",
+      "インストール"
+    ],
+    "lang": [
+      "言語切替",
+      "応答言語",
+      "言語"
     ]
   },
   "slots": {
@@ -215,6 +259,15 @@
       ],
       "cache-clean": [
         "キャッシュ削除"
+      ],
+      "install": [
+        "インストール",
+        "取り込む",
+        "取得"
+      ],
+      "verify": [
+        "検証",
+        "確認"
       ]
     },
     "target": {
@@ -232,6 +285,65 @@
       "all": [
         "すべて",
         "全部"
+      ]
+    },
+    "deptarget": {
+      "go": [
+        "golang",
+        "go",
+        "Go"
+      ],
+      "dotnet": [
+        ".net",
+        "dotnet",
+        "ドットネット"
+      ],
+      "all": [
+        "すべて",
+        "全部",
+        "両方"
+      ]
+    },
+    "lang": {
+      "auto": [
+        "auto",
+        "自動"
+      ],
+      "zh": [
+        "中国語",
+        "zh"
+      ],
+      "en": [
+        "英語",
+        "en"
+      ],
+      "ja": [
+        "日本語",
+        "ja"
+      ]
+    },
+    "provider": {
+      "docker": [
+        "docker"
+      ],
+      "podman": [
+        "podman"
+      ],
+      "package": [
+        "パッケージマネージャ"
+      ],
+      "panel": [
+        "パネル",
+        "宝塔",
+        "1panel"
+      ],
+      "apple": [
+        "apple container",
+        "コンテナ"
+      ],
+      "manual": [
+        "手動インストール",
+        "手動"
       ]
     }
   },

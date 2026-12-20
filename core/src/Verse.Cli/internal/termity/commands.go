@@ -26,8 +26,9 @@ type Env struct {
 	Cfg        *config.Config
 	Runner     *runner.Runner
 	Mode       mode.Mode
-	Lang       nlp.Lang // session preference: auto or a locked language
-	ActiveLang nlp.Lang // language of the current command (set by dispatch)
+	Lang       nlp.Lang        // session preference: auto or a locked language
+	ActiveLang nlp.Lang        // language of the current command (set by dispatch)
+	DBCreds    runner.DBConfig // collected by the /db install prompts (never journaled)
 	st         styles
 
 	LiveRunner func(line string)      // runner progress ([OK] engine starting...)
@@ -145,6 +146,12 @@ func init() {
 			Run:   cmdDev,
 		},
 		{
+			Name:  "deps",
+			Usage: "/deps [install|verify] [go|dotnet|all]",
+			Desc:  nlp.T("desc.deps", nlp.En),
+			Run:   cmdDeps,
+		},
+		{
 			Name:  "app",
 			Usage: "/app <list|enable|disable> [name]",
 			Desc:  "manage installed .aap applications",
@@ -183,7 +190,7 @@ func init() {
 		{
 			Name:  "exit",
 			Usage: "/exit",
-			Desc:  "leave the CLI (also Ctrl+C / Ctrl+D)",
+			Desc:  "leave the CLI (also /q, /quit, Ctrl+C / Ctrl+D)",
 			Run:   cmdExit,
 		},
 	}
@@ -581,7 +588,102 @@ func cmdAppLines(args []string, env *Env) Outcome {
 		env.st.ok.Render(fmt.Sprintf("[OK] %s %s", args[0], args[1]))}}
 }
 
-func cmdDBLines(_ []string, env *Env) Outcome {
+// cmdDBInstall executes a confirmed /db install flow. Credentials arrive via
+// env.DBCreds (collected by the model prompts) so the password never enters
+// argv or the session journal.
+func cmdDBInstall(args []string, env *Env) Outcome {
+	provider := ""
+	if len(args) > 1 {
+		provider = args[1]
+	}
+	if provider == "" {
+		return invalidUsage(env, "/db install [docker|podman|package|panel|apple|manual]")
+	}
+	lang := handlerLang(env)
+	st := env.st
+	cfg := env.DBCreds
+	if cfg.IsZero() {
+		cfg = runner.DefaultDBConfig()
+	}
+	platform := runner.DetectPlatform()
+	envPath := ".env"
+	if env.Cfg != nil {
+		envPath = env.Cfg.ProjectRoot + "/.env"
+	}
+	var runErr error
+	env.streamRunner(func() {
+		fail := func(err error) {
+			fmt.Printf("[FAIL] %s\n", nlp.Tf("deps.failed", lang, err))
+			runErr = err
+		}
+		finish := func() {
+			if err := runner.WriteDBEnv(envPath, cfg); err != nil {
+				fail(err)
+				return
+			}
+			if err := env.Runner.ProbeDB(cfg); err != nil {
+				fail(err)
+				return
+			}
+			fmt.Printf("[OK] %s\n", nlp.Tf("db.done", lang, cfg.Host, cfg.Port, cfg.Name, cfg.User))
+		}
+		switch provider {
+		case runner.DBProviderDocker, runner.DBProviderPodman:
+			fmt.Printf("[DEV] %s ...\n", nlp.Tf("deps.installing", lang, provider))
+			if err := env.Runner.StartDBContainers(provider, cfg); err != nil {
+				fail(err)
+				return
+			}
+			fmt.Printf("[OK] %s\n", nlp.Tf("deps.installed", lang, provider))
+			finish()
+		case runner.DBProviderPackage:
+			if runner.PackageInstalledNow() {
+				fmt.Printf("%s\n", st.dim.Render(nlp.T("db.sql_hint", lang)))
+				fmt.Printf("%s\n", runner.CreateUserSQL(cfg))
+				finish()
+			} else {
+				manager := platform.Manager
+				if manager == "" {
+					manager = "apt"
+				}
+				plan := runner.PackagePlanFor(manager, runner.ValkeyPackageFor(manager))
+				fmt.Printf("%s\n", st.dim.Render(nlp.T("db.package.guided", lang)))
+				for _, argv := range append(append(plan.Install, plan.Init...), plan.Start...) {
+					fmt.Printf("  sudo %s\n", strings.Join(argv, " "))
+				}
+			}
+		case runner.DBProviderPanel:
+			det := runner.DetectEnvironment()
+			switch {
+			case det.Panel == "":
+				fmt.Printf("%s\n", st.dim.Render(nlp.T("db.panel.notfound", lang)))
+			case !det.PanelDB:
+				fmt.Printf("%s\n", st.dim.Render(nlp.Tf("db.panel.missing", lang, det.Panel)))
+			default:
+				finish()
+			}
+		case runner.DBProviderApple:
+			fmt.Printf("%s\n", st.dim.Render(nlp.T("db.apple.guided", lang)))
+		case runner.DBProviderManual:
+			if platform.GOOS == "windows" {
+				fmt.Printf("%s\n", st.dim.Render(nlp.T("db.windows.guided", lang)))
+			} else if runner.PackageInstalledNow() {
+				finish()
+			} else {
+				fmt.Printf("%s\n", st.dim.Render(nlp.T("db.manual.guided", lang)))
+			}
+		default:
+			fail(fmt.Errorf("unknown provider %q", provider))
+		}
+	})
+	_ = st
+	return Outcome{OK: runErr == nil}
+}
+
+func cmdDBLines(args []string, env *Env) Outcome {
+	if len(args) > 0 && args[0] == "install" {
+		return cmdDBInstall(args, env)
+	}
 	st := env.st
 	lang := handlerLang(env)
 	lines := []string{
@@ -668,6 +770,59 @@ func cmdLang(args []string, env *Env) Outcome {
 	env.Lang = lang
 	return Outcome{OK: true, Lines: []string{
 		env.st.ok.Render(nlp.Tf("lang.set", lang, lang.String()))}}
+}
+
+// cmdDeps installs (or verifies) Go and .NET dependencies sequentially,
+// failing fast like /dev build. Phase lines are localized; the underlying
+// download/restore output streams through LiveRunner as usual.
+func cmdDeps(args []string, env *Env) Outcome {
+	action, target, ok := runner.ParseDepsArgs(args)
+	if !ok {
+		return invalidUsage(env, "/deps [install|verify] [go|dotnet|all]")
+	}
+	lang := handlerLang(env)
+	steps := depsSteps(env.Runner, action, target)
+	var runErr error
+	env.streamRunner(func() {
+		for _, step := range steps {
+			fmt.Printf("[DEV] %s ...\n", nlp.Tf(depsVerbKey(action, "ing"), lang, step.name))
+			if err := step.run(); err != nil {
+				fmt.Printf("[FAIL] %s\n", nlp.Tf("deps.failed", lang, err))
+				runErr = err
+				return // fail-fast, mirroring /dev build
+			}
+			fmt.Printf("[OK] %s\n", nlp.Tf(depsVerbKey(action, "ed"), lang, step.name))
+		}
+	})
+	return Outcome{OK: runErr == nil}
+}
+
+type depsStep struct {
+	name string
+	run  func() error
+}
+
+func depsVerbKey(action, suffix string) string {
+	if action == "verify" {
+		return "deps.verif" + suffix
+	}
+	return "deps.install" + suffix
+}
+
+// depsSteps expands a target into ordered steps: Go first, then .NET.
+func depsSteps(r *runner.Runner, action, target string) []depsStep {
+	goRun, dotnetRun := r.InstallGoDependencies, r.InstallDotNetDependencies
+	if action == "verify" {
+		goRun, dotnetRun = r.VerifyGoDependencies, r.VerifyDotNetDependencies
+	}
+	switch target {
+	case runner.DepsGo:
+		return []depsStep{{"Go", goRun}}
+	case runner.DepsDotNet:
+		return []depsStep{{".NET", dotnetRun}}
+	default:
+		return []depsStep{{"Go", goRun}, {".NET", dotnetRun}}
+	}
 }
 
 // localizedService returns the full service name in the requested language.

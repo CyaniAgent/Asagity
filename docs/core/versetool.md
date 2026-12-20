@@ -54,12 +54,12 @@ REPL，Yukinoshita Glacier 主题着色，每次启动为全新 Session（输入
 
 ```
 /start /stop /restart /destroy /status /health /doctor
-/logs /dev /app /db /mode /lang /recent /help /exit
+/logs /dev /deps /app /db /mode /lang /recent /help /exit
 ```
 
 裸文本（无 `/`）自 2026-12 起进入自然语言解析：支持中/英/日三语，精确提取指令与条件后执行；回复按输入语言本地化，或用 `/lang` 锁定。
 
-## 3. 命令总表（16 条）
+## 3. 命令总表（17 条）
 
 | 分类 | 命令 | 说明 |
 |---|---|---|
@@ -72,12 +72,13 @@ REPL，Yukinoshita Glacier 主题着色，每次启动为全新 Session（输入
 | 日志 | `/logs [-f] <core\|service\|off>` | 尾部 50 行；`-f` 实时 follow，`off` 断开 |
 | 开发者 | `/dev build [core\|service\|web\|all]` | **先打 git 改动摘要**（着色 + 组件归属推断 + 最窄建议），再流式构建 |
 | | `/dev cache-clean` | 清理冗余构建缓存（实测释放 ~280 MiB），运行中产物/共享缓存只报告保留 |
+| 依赖 | `/deps [install\|verify] [go\|dotnet\|all]` | 顺次下载 Go（Engine+Cli）与 .NET（整 `Verse.slnx`）依赖，fail-fast；`verify` 做 `go mod verify` + 检查 restore 产物 |
 | 模块/数据 | `/app <list\|enable\|disable> [name]` | 模块管理 |
-| | `/db` | 数据库状态 |
+| | `/db` | 数据库状态；`/db install [provider]` 安装/配置 PostgreSQL + Valkey（见 §3.5） |
 | 会话 | `/mode [prod\|dev\|dbless]` | 切换**本会话**模式，`/status` 头部实时反映 |
 | | `/lang [auto\|zh\|en\|ja]` | 查看或锁定**本会话**回复语言；`auto` 按输入自动识别（支持中/英/日） |
 | | `/recent [id]` | 历史 Session 列表 / 展开命令流水（自然语言输入另存 `nl_raw`/`lang`） |
-| | `/help` `/exit` | 帮助 / 退出（Ctrl+C 分层：中断→断 follow→退出） |
+| | `/help` `/exit`（别名 `/q`、`/quit`） | 帮助 / 退出（Ctrl+C 分层：中断→断 follow→退出） |
 
 裸文本 → 自然语言指令解析（歧义只反问、`destroy` 仍二次确认、无 `-y` 合成）；未知 `/xxx` → `unknown command` + 编辑距离建议（`/stauts` → "did you
 mean /status?"）。
@@ -90,7 +91,7 @@ Verse.Cli/
 └── internal/
     ├── termity/        # Termity Base CLI（bubbletea v2 inline REPL）
     │   ├── cli.go      #   Update/View、liveMsg 注入、日志 tail goroutine、Ctrl+C 分层
-    │   ├── commands.go #   命令 registry（15 条）、captureStream 流式捕获
+    │   ├── commands.go #   命令 registry（17 条）、captureStream 流式捕获
     │   ├── dev.go      #   /dev：git 摘要、组件推断、缓存清单与清理
     │   ├── theme.go    #   Yukinoshita Glacier 主题 + 服务日志行着色
     │   └── session.go  #   JSONL 会话日志（.verse/sessions/）
@@ -127,6 +128,8 @@ Verse.Cli/
 | 2026-10-30/31 | **`/dev` 开发者功能** | `/dev build`（git porcelain 摘要着色 → 组件归属推断 → 流式构建）、`/dev cache-clean`（清单带体积 → 清理 → 释放报告，实测 280.3 MiB）；runner `buildCmd`（缓冲）→ `streamCmd`（流式）重构；vite dev server 护栏；新增 8 测试 |
 | 2026-11-04 | 集成入库（`d76decb`） | 实时流 + `/dev` 批次随 boot splash、系统信息窗口、README 改版一并提交 |
 | 2026-11-28 | 服务命名迁移 | `engine`→`core`（Core Engine）、`api`→`service`（Service Modules）、`redis`→`cache-db`（Valkey）；参数为简称、显示为全称，旧名保留为兼容别名 |
+| 2026-12-11 | `/db install` 数据库安装 | 新增交互式安装流：平台检测 → 选择（Docker 默认）→ 凭据收集 → 安装/配置 → 写 `.env` → 探活；含面板检测与手动指引 |
+| 2026-12-11 | `/deps` 依赖安装 | 新增顺次安装命令：Go（`go mod download`，Engine+Cli）→ .NET（`dotnet restore Verse.slnx`），fail-fast；脚本式 `versetool deps` 同步，NL 三语可达（「安装依赖」） |
 
 验证方法沉淀：单元测试 38 个（termity 包）+ 全仓 gofmt/vet/test 零错误零警告；
 端到端用 Python `pty` 驱动（仓库无 tmux/expect，回车必须发 `\r`），三轮走查

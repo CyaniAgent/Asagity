@@ -285,8 +285,10 @@ var argSpecs = map[string][]string{
 	"doctor":  {},
 	"logs":    {"flag", "service"},
 	"dev":     {"action", "target"},
+	"deps":    {"action", "deptarget"},
+	"lang":    {"lang"},
 	"app":     {"action", "name"},
-	"db":      {},
+	"db":      {"action", "provider"},
 	"mode":    {"mode"},
 	"recent":  {"name"},
 	"help":    {},
@@ -346,7 +348,7 @@ func removeAllAliases(work, kind string) string {
 }
 
 func classifyAction(alias string) string {
-	for _, key := range []string{"cache-clean", "build", "list", "enable", "disable"} {
+	for _, key := range []string{"cache-clean", "build", "install", "verify", "list", "enable", "disable"} {
 		for _, a := range slotAliases("action", key) {
 			if _, ok := findAlias(alias, a); ok {
 				return key
@@ -384,7 +386,7 @@ func extractSlots(hit verbHit, norm string) ([]string, error) {
 	// "dev" while "build" was the action, or "log" while "off" was the flag.
 	preAction := ""
 	preFlag := ""
-	if hit.Verb == "dev" {
+	if hit.Verb == "dev" || hit.Verb == "deps" || hit.Verb == "db" {
 		preAction = classifyAction(norm)
 	}
 	if hit.Verb == "logs" {
@@ -408,7 +410,7 @@ func extractSlots(hit verbHit, norm string) ([]string, error) {
 				args = append(args, keyAlias.Key)
 			}
 			work = removeAllAliases(work, slot)
-		case "mode", "service":
+		case "mode", "service", "deptarget", "lang", "provider":
 			keyAlias, err := findSlot(slot, work)
 			if err != nil {
 				err.Accepted = acceptedValues(slot)
@@ -455,8 +457,10 @@ func extractSlots(hit verbHit, norm string) ([]string, error) {
 	}
 
 	if work != "" {
-		if candidates, ok := ambiguousHints()[work]; ok {
-			return nil, &ResolveError{Kind: ErrAmbiguous, Candidates: candidates}
+		if hit.Verb != "deps" {
+			if candidates, ok := ambiguousHints()[work]; ok {
+				return nil, &ResolveError{Kind: ErrAmbiguous, Candidates: candidates}
+			}
 		}
 		return nil, &ResolveError{Kind: ErrBadSlot, Detail: work, Accepted: strings.Join(spec, ", ")}
 	}

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,10 +57,12 @@ Commands:
   logs <core|service>                 print last 50 log lines
   health                              check Core Engine + Service Modules /healthz
   doctor                              environment and service diagnostics
+  deps [install|verify] [go|dotnet|all]  download Go + .NET dependencies (default: install all)
   app list                            list installed .aap applications
   app enable <name>                   enable an application
   app disable <name>                  disable an application
   db status                           show database mode, path and seeded account
+  db install [provider]               install/configure PostgreSQL + Valkey (docker|podman|package|panel|apple|manual)
   help                                show this help
 
 Start shorthands (service defaults to all):
@@ -163,9 +166,14 @@ func run(argv []string) error {
 			return fmt.Errorf("doctor found failing checks (mode=%s)", md)
 		}
 		return nil
+	case "deps":
+		return cmdDeps(r, rest[1:])
 	case "app":
 		return cmdApp(cfg, rest[1:])
 	case "db":
+		if len(rest) > 1 && rest[1] == "install" {
+			return cmdDBInstall(cfg, r, rest[2:])
+		}
 		return cmdDB(cfg, r, md)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
@@ -348,6 +356,202 @@ func cmdApp(cfg *config.Config, args []string) error {
 // cmdDB reports the storage state of the instance: effective mode, database
 // location and the seeded administrator/developer account. The CLI owns no
 // database driver, so every fact comes from the engine's own endpoints.
+// cmdDeps downloads (install) or checks (verify) Go and .NET dependencies
+// sequentially: Go first, then .NET, stopping at the first failure. Script
+// output stays English; the REPL handler drives the same steps with
+// localized phase lines.
+func cmdDeps(r *runner.Runner, args []string) error {
+	action, target, ok := runner.ParseDepsArgs(args)
+	if !ok {
+		return fmt.Errorf("usage: versetool deps [install|verify] [go|dotnet|all]")
+	}
+	type step struct {
+		name string
+		goFn func() error
+	}
+	steps := []step{
+		{"Go", r.InstallGoDependencies},
+		{".NET", r.InstallDotNetDependencies},
+	}
+	if action == "verify" {
+		steps = []step{
+			{"Go", r.VerifyGoDependencies},
+			{".NET", r.VerifyDotNetDependencies},
+		}
+	}
+	for _, s := range steps {
+		if target != runner.DepsAll && depsTargetName(target) != s.name {
+			continue
+		}
+		verb := "installing"
+		if action == "verify" {
+			verb = "verifying"
+		}
+		fmt.Printf("[DEV] %s %s dependencies ...\n", verb, s.name)
+		if err := s.goFn(); err != nil {
+			return fmt.Errorf("%s dependencies: %w", s.name, err)
+		}
+		fmt.Printf("[OK] %s dependencies %s\n", s.name, depsPast(action))
+	}
+	return nil
+}
+
+func depsTargetName(target string) string {
+	if target == runner.DepsDotNet {
+		return ".NET"
+	}
+	return "Go"
+}
+
+func depsPast(action string) string {
+	if action == "verify" {
+		return "verified"
+	}
+	return "installed"
+}
+
+// cmdDBInstall is the script-form guided database installer. Prompts run on
+// stdin (a real terminal in script use); output stays English like the rest
+// of the argument form.
+func cmdDBInstall(cfg *config.Config, r *runner.Runner, args []string) error {
+	provider, ok := runner.ParseDBInstallArgs(args)
+	if !ok {
+		return fmt.Errorf("usage: versetool db install [docker|podman|package|panel|apple|manual]")
+	}
+	platform := runner.DetectPlatform()
+	det := runner.DetectEnvironment()
+	reader := bufio.NewReader(os.Stdin)
+	prompt := func(label, def string) string {
+		if def != "" {
+			fmt.Printf("%s [%s]: ", label, def)
+		} else {
+			fmt.Printf("%s: ", label)
+		}
+		line, _ := reader.ReadString('\n')
+		line = strings.TrimSpace(line)
+		if line == "" {
+			return def
+		}
+		return line
+	}
+	promptPassword := func() string {
+		for {
+			fmt.Print("DB password: ")
+			line, _ := reader.ReadString('\n')
+			if pw := strings.TrimSpace(line); pw != "" {
+				return pw
+			}
+			fmt.Println("  password is required")
+		}
+	}
+	creds := runner.DefaultDBConfig()
+	askContainer := func() {
+		creds.Name = prompt("Database name", creds.Name)
+		creds.User = prompt("DB user", creds.User)
+		creds.Password = promptPassword()
+	}
+	askConnect := func() {
+		creds.Host = prompt("PostgreSQL host", creds.Host)
+		port := prompt("PostgreSQL port", fmt.Sprint(creds.Port))
+		if n, err := strconv.Atoi(port); err == nil && n > 0 {
+			creds.Port = n
+		}
+		creds.Name = prompt("Database name", creds.Name)
+		creds.User = prompt("DB user", creds.User)
+		creds.Password = promptPassword()
+	}
+	envPath := cfg.ProjectRoot + "/.env"
+	finish := func() error {
+		if err := runner.WriteDBEnv(envPath, creds); err != nil {
+			return err
+		}
+		if err := r.ProbeDB(creds); err != nil {
+			return err
+		}
+		fmt.Printf("[OK] database ready at %s:%d (db=%s user=%s). Next: versetool start prod\n",
+			creds.Host, creds.Port, creds.Name, creds.User)
+		return nil
+	}
+
+	if provider == "" {
+		opts := runner.OptionsForPlatform(platform, det)
+		if len(opts) == 0 {
+			fmt.Println("No installable provider detected. See docs/setup/database-manual-install.md")
+			return nil
+		}
+		fmt.Println("Install database — choose a provider (Enter = default):")
+		defIdx := 0
+		for i, o := range opts {
+			marker := ""
+			if o.Default {
+				marker = " ⬅"
+				defIdx = i
+			}
+			fmt.Printf("  %d) %s%s\n", i+1, o.ID, marker)
+		}
+		choice := prompt("Provider", fmt.Sprint(defIdx+1))
+		n, err := strconv.Atoi(choice)
+		if err != nil || n < 1 || n > len(opts) {
+			return fmt.Errorf("invalid choice %q", choice)
+		}
+		provider = opts[n-1].ID
+	}
+
+	switch provider {
+	case runner.DBProviderDocker, runner.DBProviderPodman:
+		askContainer()
+		fmt.Printf("[DEV] starting %s containers ...\n", provider)
+		if err := r.StartDBContainers(provider, creds); err != nil {
+			return err
+		}
+		return finish()
+	case runner.DBProviderPackage:
+		manager := platform.Manager
+		if manager == "" {
+			manager = det.Manager
+		}
+		if manager == "" {
+			fmt.Println("No supported package manager detected. See docs/setup/database-manual-install.md")
+			return nil
+		}
+		askConnect()
+		fmt.Printf("[DEV] installing PostgreSQL + Valkey via %s (sudo may prompt) ...\n", manager)
+		if err := r.RunPackageInstall(manager); err != nil {
+			return err
+		}
+		if err := r.CreateDBUserViaSudo(creds); err != nil {
+			return err
+		}
+		return finish()
+	case runner.DBProviderPanel:
+		switch {
+		case det.Panel == "":
+			fmt.Println("No BT Panel / 1Panel detected on this host.")
+			return nil
+		case !det.PanelDB:
+			fmt.Printf("Panel [%s] detected but its PostgreSQL/Valkey is not installed yet — install them in the panel UI, then re-run: versetool db install panel\n", det.Panel)
+			return nil
+		}
+		askConnect()
+		return finish()
+	case runner.DBProviderApple:
+		fmt.Println("Apple Container needs macOS 26+ on Apple silicon. v1 guides you to Docker or Manual instead; see docs/setup/database-manual-install.md.")
+		return nil
+	case runner.DBProviderManual:
+		if platform.GOOS == "windows" {
+			fmt.Println("On Windows, run versetool inside WSL2 (Ubuntu) for the Linux flow, or follow docs/setup/database-manual-install.md.")
+			return nil
+		}
+		if runner.PackageInstalledNow() {
+			askConnect()
+			return finish()
+		}
+		fmt.Println("Manual setup guide: docs/setup/database-manual-install.md — after installing, re-run: versetool db install manual")
+		return nil
+	}
+	return fmt.Errorf("unknown provider %q", provider)
+}
+
 func cmdDB(cfg *config.Config, r *runner.Runner, md mode.Mode) error {
 	fmt.Printf("DATABASE STATUS (mode: %s)\n", md)
 	fmt.Println(strings.Repeat("-", 52))

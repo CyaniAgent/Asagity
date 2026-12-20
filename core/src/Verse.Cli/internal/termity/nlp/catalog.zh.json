@@ -28,12 +28,12 @@
     "desc.logs": "最后 50 行日志；-f 实时跟随，off 断开",
     "desc.dev": "开发者工具：感知 git 的构建、冗余缓存清理",
     "desc.app": "管理已安装的 .aap 应用",
-    "desc.db": "数据库模式、路径与已播种账户",
+    "desc.db": "数据库状态，或安装数据库（/db install）",
     "desc.mode": "查看或切换会话模式",
     "desc.lang": "查看或切换回复语言",
     "desc.recent": "列出历史会话；带 id 显示指令流水",
     "desc.help": "帮助信息",
-    "desc.exit": "退出 CLI（也可 Ctrl+C / Ctrl+D）",
+    "desc.exit": "退出 CLI（也可 /q、/quit、Ctrl+C / Ctrl+D）",
     "usage.line": "用法：%s",
     "err.unknown_suggest": "未知指令 /%s —— 你是否想输入 /%s？",
     "err.unknown": "未知指令 /%s —— 输入 /help 查看帮助",
@@ -72,7 +72,36 @@
     "dev.clean": "git · 工作区干净 —— 没有改动",
     "dev.no_cache": "未找到构建缓存 —— 已经是干净的",
     "dev.nothing": "没有可清理的内容",
-    "confirm.keys": "  [y/N/esc]"
+    "confirm.keys": "  [y/N/esc]",
+    "desc.deps": "安装 Go 与 .NET 依赖（go|dotnet|all）",
+    "deps.installing": "正在安装 %s 依赖 …",
+    "deps.installed": "%s 依赖已安装",
+    "deps.verifying": "正在校验 %s 依赖 …",
+    "deps.verified": "%s 依赖校验通过",
+    "deps.failed": "失败：%s",
+    "db.install.title": "安装数据库 —— 选择安装方式（回车为默认）：",
+    "db.install.invalid": "无效选择",
+    "db.invalid_value": "无效的值",
+    "db.password_required": "密码不能为空。",
+    "db.prompt.dbname": "数据库名 [%s]：",
+    "db.prompt.user": "用户名 [%s]：",
+    "db.prompt.password": "数据库密码：",
+    "db.prompt.host": "PostgreSQL 主机 [%s]：",
+    "db.prompt.port": "PostgreSQL 端口 [%s]：",
+    "db.package.guided": "用 sudo 执行以下命令，然后再次运行 /db install package 完成配置：",
+    "db.manual.guided": "手动安装指南：docs/setup/database-manual-install.md —— 安装完成后再次运行 /db install manual 完成配置。",
+    "db.apple.guided": "Apple Container 需要 Apple Silicon 上的 macOS 26+。首版请改用 Docker 或手动安装，见 docs/setup/database-manual-install.md。",
+    "db.panel.missing": "检测到面板 [%s]，但其 PostgreSQL/Valkey 尚未安装 —— 请在面板里安装后再次运行 /db install panel。",
+    "db.windows.guided": "在 Windows 上，请在 WSL2（Ubuntu）中运行 versetool 走 Linux 流程，或参考 docs/setup/database-manual-install.md 手动安装。",
+    "db.done": "数据库就绪：%s:%d（数据库=%s 用户=%s）。下一步：/start prod",
+    "db.sql_hint": "用以下 SQL 创建用户/数据库：",
+    "provider.docker": "Docker（推荐）",
+    "provider.podman": "Podman",
+    "provider.package": "包管理器安装",
+    "provider.panel": "面板已有实例（宝塔 / 1Panel）",
+    "provider.apple": "Apple Container（macOS 26+）",
+    "provider.manual": "手动安装（指引）",
+    "db.panel.notfound": "未检测到宝塔 / 1Panel。"
   },
   "verbs": {
     "start": [
@@ -134,6 +163,9 @@
       "插件"
     ],
     "db": [
+      "数据库安装",
+      "装数据库",
+      "安装数据库",
       "数据库状态",
       "数据库"
     ],
@@ -156,6 +188,25 @@
       "退出",
       "离开",
       "拜拜"
+    ],
+    "deps": [
+      "安装所有依赖",
+      "安装全部依赖",
+      "安装依赖",
+      "校验依赖",
+      "验证依赖",
+      "检查依赖",
+      "下载依赖",
+      "拉取依赖",
+      "依赖安装",
+      "依赖",
+      "安装"
+    ],
+    "lang": [
+      "切换语言",
+      "设置语言",
+      "回复语言",
+      "语言"
     ]
   },
   "slots": {
@@ -233,6 +284,17 @@
       "cache-clean": [
         "清缓存",
         "清理缓存"
+      ],
+      "install": [
+        "安装",
+        "下载",
+        "拉取",
+        "获取"
+      ],
+      "verify": [
+        "校验",
+        "验证",
+        "检查"
       ]
     },
     "target": {
@@ -251,6 +313,70 @@
         "所有服务",
         "全部",
         "所有"
+      ]
+    },
+    "deptarget": {
+      "go": [
+        "Go 依赖",
+        "Go依赖",
+        "golang",
+        "go",
+        "Go"
+      ],
+      "dotnet": [
+        ".NET 依赖",
+        "dotnet",
+        ".net",
+        "NET依赖"
+      ],
+      "all": [
+        "全部",
+        "所有",
+        "两个都要"
+      ]
+    },
+    "lang": {
+      "auto": [
+        "auto",
+        "自动"
+      ],
+      "zh": [
+        "中文",
+        "zh"
+      ],
+      "en": [
+        "英文",
+        "en"
+      ],
+      "ja": [
+        "日文",
+        "日语",
+        "ja",
+        "日本語"
+      ]
+    },
+    "provider": {
+      "docker": [
+        "docker"
+      ],
+      "podman": [
+        "podman"
+      ],
+      "package": [
+        "包管理器",
+        "软件包管理器"
+      ],
+      "panel": [
+        "面板",
+        "宝塔",
+        "1panel"
+      ],
+      "apple": [
+        "apple container"
+      ],
+      "manual": [
+        "手动安装",
+        "手动"
       ]
     }
   },
@@ -278,6 +404,9 @@
     "环境",
     "现在",
     "的话",
-    "一下"
+    "一下",
+    "到",
+    "把",
+    "切到"
   ]
 }

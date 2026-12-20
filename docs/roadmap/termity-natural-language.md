@@ -116,7 +116,35 @@ value. `/` commands stay on the original fast path and produce no NL echo.
   - Committed `scripts/nl_e2e.py` passes the same checks for zh / en / ja plus
     a locked-language slash command.
 
-## 8. Out of scope / future
+## 8. Companion feature: `/deps` dependency installation (2026-12-11)
+
+A separate operator command landed alongside the NL work:
+
+- `/deps [install|verify] [go|dotnet|all]` (REPL) and
+  `versetool deps ...` (script form) run sequentially — Go first
+  (`go mod download` for Verse.Engine + Verse.Cli), then .NET
+  (`dotnet restore Verse.slnx`) — stopping at the first failure.
+- Natural-language entry points resolve through the same catalog:
+  `安装 Go 依赖` → `/deps install go`,
+  `install .NET dependencies` → `/deps install dotnet`,
+  `依存関係をインストール` → `/deps install`.
+- Implementation: `internal/runner/deps.go` (single source of truth for both
+  entry points), phase lines localized in the REPL and English in script mode.
+  Verification is `go mod verify` plus a restore-artifact check for .NET.
+
+### `/db install` database provisioning (2026-12-11)
+
+- `/db install [docker|podman|package|panel|apple|manual]` (REPL + script
+  form) detects the platform, filters providers by compatibility (distro
+  package manager on Linux; macOS version on Darwin; WSL guidance on
+  Windows), collects credentials interactively, installs or configures
+  PostgreSQL + Valkey, writes `.env` and probes the result.
+- BT Panel / 1Panel detection is included; v1 stops at detection + guided
+  configuration (panel API automation is a possible P2).
+- Design details: `internal/runner/dbsetup.go`; manual fallback guide in
+  `docs/setup/database-manual-install.md`.
+
+## 9. Out of scope / future
 
 - LLM-based fallback: explicitly rejected; the offline catalog is the single
   source of intent.

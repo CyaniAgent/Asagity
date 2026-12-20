@@ -28,12 +28,12 @@
     "desc.logs": "last 50 log lines; -f follows live, off detaches",
     "desc.dev": "dev tools: git-aware build, redundant cache cleanup",
     "desc.app": "manage installed .aap applications",
-    "desc.db": "database mode, path and seeded account",
+    "desc.db": "database status, or install one (/db install)",
     "desc.mode": "show or switch the session mode",
     "desc.lang": "show or switch the reply language",
     "desc.recent": "list past sessions; with id, show its command flow",
     "desc.help": "this help",
-    "desc.exit": "leave the CLI (also Ctrl+C / Ctrl+D)",
+    "desc.exit": "leave the CLI (also /q, /quit, Ctrl+C / Ctrl+D)",
     "usage.line": "usage: %s",
     "err.unknown_suggest": "unknown command /%s — did you mean /%s ?",
     "err.unknown": "unknown command /%s — type /help",
@@ -72,7 +72,36 @@
     "dev.clean": "git · working tree clean — nothing changed",
     "dev.no_cache": "no build caches found — already clean",
     "dev.nothing": "nothing to clean",
-    "confirm.keys": "  [y/N/esc]"
+    "confirm.keys": "  [y/N/esc]",
+    "desc.deps": "install Go + .NET dependencies (go|dotnet|all)",
+    "deps.installing": "installing %s dependencies ...",
+    "deps.installed": "%s dependencies installed",
+    "deps.verifying": "verifying %s dependencies ...",
+    "deps.verified": "%s dependencies verified",
+    "deps.failed": "failed: %s",
+    "db.install.title": "Install database — choose a provider (Enter = default):",
+    "db.install.invalid": "invalid choice",
+    "db.invalid_value": "invalid value",
+    "db.password_required": "Password is required.",
+    "db.prompt.dbname": "Database name [%s]: ",
+    "db.prompt.user": "DB user [%s]: ",
+    "db.prompt.password": "DB password: ",
+    "db.prompt.host": "PostgreSQL host [%s]: ",
+    "db.prompt.port": "PostgreSQL port [%s]: ",
+    "db.package.guided": "Run these commands with sudo, then run /db install package again to finish configuration:",
+    "db.manual.guided": "Manual setup guide: docs/setup/database-manual-install.md — after installing, run /db install manual again to configure.",
+    "db.apple.guided": "Apple Container needs macOS 26+ on Apple silicon. v1 guides you to Docker or Manual instead; see docs/setup/database-manual-install.md.",
+    "db.panel.missing": "Panel [%s] detected but its PostgreSQL/Valkey is not installed yet — install them in the panel UI, then run /db install panel again.",
+    "db.windows.guided": "On Windows, run versetool inside WSL2 (Ubuntu) for the Linux flow, or follow docs/setup/database-manual-install.md.",
+    "db.done": "Database ready at %s:%d (db=%s user=%s). Next: /start prod",
+    "db.sql_hint": "create the user/database with:",
+    "provider.docker": "Docker (recommended)",
+    "provider.podman": "Podman",
+    "provider.package": "Package Manager",
+    "provider.panel": "Existing panel instance (BT / 1Panel)",
+    "provider.apple": "Apple Container (macOS 26+)",
+    "provider.manual": "Manual Installation (guide)",
+    "db.panel.notfound": "No BT Panel / 1Panel detected on this host."
   },
   "verbs": {
     "start": [
@@ -137,6 +166,9 @@
       "application"
     ],
     "db": [
+      "install db",
+      "setup database",
+      "install database",
       "db",
       "database",
       "database status",
@@ -159,6 +191,23 @@
       "exit",
       "quit",
       "bye"
+    ],
+    "deps": [
+      "install dependencies",
+      "verify dependencies",
+      "check dependencies",
+      "install deps",
+      "download dependencies",
+      "fetch dependencies",
+      "dependencies",
+      "install",
+      "deps"
+    ],
+    "lang": [
+      "switch language",
+      "set language",
+      "reply language",
+      "language"
     ]
   },
   "slots": {
@@ -240,6 +289,17 @@
         "cache clean",
         "clean cache",
         "clear cache"
+      ],
+      "install": [
+        "install",
+        "download",
+        "fetch",
+        "pull"
+      ],
+      "verify": [
+        "verify",
+        "check",
+        "validate"
       ]
     },
     "target": {
@@ -259,6 +319,66 @@
         "all",
         "all services",
         "everything"
+      ]
+    },
+    "deptarget": {
+      "go": [
+        "golang",
+        "go"
+      ],
+      "dotnet": [
+        "dotnet",
+        ".net",
+        "net"
+      ],
+      "all": [
+        "all",
+        "everything",
+        "both"
+      ]
+    },
+    "lang": {
+      "auto": [
+        "auto",
+        "automatically"
+      ],
+      "zh": [
+        "zh",
+        "chinese"
+      ],
+      "en": [
+        "en",
+        "english"
+      ],
+      "ja": [
+        "ja",
+        "japanese"
+      ]
+    },
+    "provider": {
+      "docker": [
+        "docker"
+      ],
+      "podman": [
+        "podman"
+      ],
+      "package": [
+        "package manager",
+        "package",
+        "pkg"
+      ],
+      "panel": [
+        "panel",
+        "bt panel",
+        "1panel"
+      ],
+      "apple": [
+        "apple container",
+        "container"
+      ],
+      "manual": [
+        "manual",
+        "manual installation"
       ]
     }
   },

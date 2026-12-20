@@ -122,6 +122,25 @@ func TestStatusHeaderLocalized(t *testing.T) {
 	}
 }
 
+func TestCmdDepsInvalidArgs(t *testing.T) {
+	env := &Env{st: newStyles()}
+	for _, args := range [][]string{{"bogus"}, {"install", "bogus"}, {"install", "go", "extra"}} {
+		if out := cmdDeps(args, env); out.OK {
+			t.Errorf("cmdDeps(%v) should be a usage error", args)
+		}
+	}
+	if c := lookup("deps"); c == nil || c.Name != "deps" {
+		t.Error("lookup(deps) failed")
+	}
+}
+
+func TestCmdDBInstallUnknownProvider(t *testing.T) {
+	env := &Env{st: newStyles()}
+	if out := cmdDBInstall([]string{"install", "bogus"}, env); out.OK {
+		t.Error("unknown provider should fail")
+	}
+}
+
 func TestServiceArg(t *testing.T) {
 	if svc, ok := serviceArg(nil); !ok || svc != "all" {
 		t.Errorf("serviceArg(nil) = (%q, %v), want (all, true)", svc, ok)

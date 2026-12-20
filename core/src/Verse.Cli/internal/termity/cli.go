@@ -59,7 +59,8 @@ type model struct {
 	confirm     *command // pending destructive command awaiting y/N
 	confirmArgs []string
 	confirmMeta commandMeta
-	lastLang    nlp.Lang // language of the most recent input (for UI lines)
+	dbFlow      *dbFlowState // pending /db install selection + credential prompts
+	lastLang    nlp.Lang     // language of the most recent input (for UI lines)
 
 	running      bool
 	runningLabel string // "/verb" shown next to the spinner
@@ -372,6 +373,10 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil // swallow input while a command runs
 	}
 
+	if m.dbFlow != nil {
+		return m.handleDBFlow(msg)
+	}
+
 	if m.confirm != nil {
 		return m.handleConfirm(msg)
 	}
@@ -439,6 +444,9 @@ func (m model) submit() (tea.Model, tea.Cmd) {
 
 	if strings.HasPrefix(line, "/") {
 		verb, a := splitCommand(line)
+		if verb == "q" || verb == "quit" {
+			verb = "exit"
+		}
 		if verb == "exit" {
 			m.quitting = true
 			return m, tea.Quit
@@ -485,6 +493,10 @@ func (m model) submit() (tea.Model, tea.Cmd) {
 			canonical += " " + strings.Join(args, " ")
 		}
 		m.println(m.st.dim.Render("  → " + nlp.Tf("echo.resolved", res.Lang, canonical, res.Matched)))
+	}
+
+	if cmd.Name == "db" && len(args) > 0 && args[0] == "install" {
+		return m.startDBInstall(args[1:], meta)
 	}
 
 	if cmd.Confirm {
@@ -631,7 +643,11 @@ func (m model) View() tea.View {
 	b.WriteString(m.st.border.Render(strings.Repeat("─", max(8, m.width-1))))
 	b.WriteString("\n")
 
-	if m.confirm != nil {
+	if m.dbFlow != nil {
+		b.WriteString(m.st.prompt.Render("db ▸ "))
+		b.WriteString(m.st.dim.Render(m.dbFlow.currentLabel(m.uiLang())))
+		b.WriteString(m.input.View())
+	} else if m.confirm != nil {
 		b.WriteString(m.st.confirm.Render("confirm ▸ "))
 		b.WriteString(m.input.View())
 		b.WriteString(m.st.dim.Render(nlp.T("confirm.keys", m.uiLang())))
@@ -647,6 +663,246 @@ func (m model) View() tea.View {
 		b.WriteString(m.st.dim.Render(nlp.Tf("live.status", m.uiLang(), strings.Join(svcs, " · "))))
 	}
 	return tea.NewView(b.String())
+}
+
+// ---- /db install interactive flow (select provider, then credentials) ----
+
+type dbPrompt struct {
+	key    string // host | port | dbname | user | password
+	def    string
+	masked bool
+}
+
+type dbFlowState struct {
+	selecting bool
+	options   []runner.ProviderOption
+	prompts   []dbPrompt
+	idx       int
+	provider  string
+	creds     runner.DBConfig
+	meta      commandMeta
+}
+
+func (f *dbFlowState) currentLabel(lang nlp.Lang) string {
+	if f == nil {
+		return ""
+	}
+	if f.selecting {
+		return nlp.T("db.install.title", lang)
+	}
+	if f.idx < len(f.prompts) {
+		p := f.prompts[f.idx]
+		return nlp.Tf("db.prompt."+p.key, lang, p.def)
+	}
+	return ""
+}
+
+func containerPrompts(cfg runner.DBConfig) []dbPrompt {
+	return []dbPrompt{
+		{key: "dbname", def: cfg.Name},
+		{key: "user", def: cfg.User},
+		{key: "password", masked: true},
+	}
+}
+
+func connectPrompts(cfg runner.DBConfig) []dbPrompt {
+	return []dbPrompt{
+		{key: "host", def: cfg.Host},
+		{key: "port", def: fmt.Sprint(cfg.Port)},
+		{key: "dbname", def: cfg.Name},
+		{key: "user", def: cfg.User},
+		{key: "password", masked: true},
+	}
+}
+
+// startDBInstall begins the guided database installation. With no provider
+// argument it shows the (compatibility-filtered) selection menu; with one it
+// goes straight to that provider's credential prompts or guided dispatch.
+func (m model) startDBInstall(args []string, meta commandMeta) (tea.Model, tea.Cmd) {
+	provider, ok := runner.ParseDBInstallArgs(args)
+	if !ok {
+		m.println(m.st.warn.Render(nlp.Tf("usage.line", m.uiLang(),
+			"/db install [docker|podman|package|panel|apple|manual]")))
+		m.println("")
+		return m, textinput.Blink
+	}
+	det := runner.DetectEnvironment()
+	if provider == "" {
+		opts := runner.OptionsForPlatform(runner.DetectPlatform(), det)
+		if len(opts) == 0 {
+			m.println(m.st.warn.Render(nlp.T("db.manual.guided", m.uiLang())))
+			m.println("")
+			return m, textinput.Blink
+		}
+		m.dbFlow = &dbFlowState{selecting: true, options: opts, creds: runner.DefaultDBConfig(), meta: meta}
+		m.input.Reset()
+		m.input.ShowSuggestions = false
+		m.input.EchoMode = textinput.EchoNormal
+		m.println(m.st.dim.Render(nlp.T("db.install.title", m.uiLang())))
+		for i, o := range opts {
+			marker := ""
+			if o.Default {
+				marker = " ⬅"
+			}
+			m.println(fmt.Sprintf("  %d) %s%s", i+1, nlp.T("provider."+o.ID, m.uiLang()), marker))
+		}
+		return m, textinput.Blink
+	}
+	return m.beginDBProvider(provider, det, meta)
+}
+
+// beginDBProvider either opens the credential prompts for a provider or
+// dispatches its guided (print-only) handler immediately.
+func (m model) beginDBProvider(provider string, det runner.Detected, meta commandMeta) (tea.Model, tea.Cmd) {
+	platform := runner.DetectPlatform()
+	guided := func() (tea.Model, tea.Cmd) {
+		m.env.DBCreds = runner.DefaultDBConfig()
+		return m.dispatch(lookup("db"), []string{"install", provider}, meta)
+	}
+	prompted := func(prompts []dbPrompt) (tea.Model, tea.Cmd) {
+		m.dbFlow = &dbFlowState{prompts: prompts, provider: provider, creds: runner.DefaultDBConfig(), meta: meta}
+		m.input.Reset()
+		m.input.ShowSuggestions = false
+		m.applyDBEcho()
+		return m, textinput.Blink
+	}
+	switch provider {
+	case runner.DBProviderApple:
+		return guided()
+	case runner.DBProviderManual:
+		if platform.GOOS == "windows" || !runner.PackageInstalledNow() {
+			return guided()
+		}
+		return prompted(connectPrompts(runner.DefaultDBConfig()))
+	case runner.DBProviderPackage:
+		if det.PkgInstalled {
+			return prompted(connectPrompts(runner.DefaultDBConfig()))
+		}
+		return guided()
+	case runner.DBProviderPanel:
+		return prompted(connectPrompts(runner.DefaultDBConfig()))
+	default: // docker, podman
+		return prompted(containerPrompts(runner.DefaultDBConfig()))
+	}
+}
+
+func (m *model) applyDBEcho() {
+	mode := textinput.EchoNormal
+	if m.dbFlow != nil && !m.dbFlow.selecting && m.dbFlow.idx < len(m.dbFlow.prompts) &&
+		m.dbFlow.prompts[m.dbFlow.idx].masked {
+		mode = textinput.EchoPassword
+	}
+	m.input.EchoMode = mode
+}
+
+// handleDBFlow drives the /db install selection and credential prompts.
+func (m model) handleDBFlow(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		return m.dbFlowCancel()
+	case "enter":
+		return m.dbFlowSubmit(strings.TrimSpace(m.input.Value()))
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	return m, cmd
+}
+
+func (m model) dbFlowCancel() (tea.Model, tea.Cmd) {
+	m.dbFlow = nil
+	m.input.Reset()
+	m.input.ShowSuggestions = true
+	m.input.EchoMode = textinput.EchoNormal
+	m.println(m.st.dim.Render(nlp.T("aborted", m.uiLang())))
+	return m, textinput.Blink
+}
+
+// dbFlowSubmit advances the flow with one submitted value. It is the single
+// entry used by both keyboard handling and tests.
+func (m model) dbFlowSubmit(value string) (tea.Model, tea.Cmd) {
+	f := m.dbFlow
+	if f == nil {
+		return m, nil
+	}
+	m.input.Reset()
+	lang := m.uiLang()
+
+	if f.selecting {
+		idx := -1
+		for i, o := range f.options {
+			if o.Default {
+				idx = i
+			}
+		}
+		if value != "" {
+			n, err := parseChoice(value)
+			if err != nil || n < 1 || n > len(f.options) {
+				m.println(m.st.warn.Render(nlp.T("db.install.invalid", lang)))
+				return m, textinput.Blink
+			}
+			idx = n - 1
+		}
+		provider := f.options[idx].ID
+		meta := f.meta
+		m.dbFlow = nil
+		m.input.ShowSuggestions = true
+		return m.beginDBProvider(provider, runner.DetectEnvironment(), meta)
+	}
+
+	if f.idx >= len(f.prompts) {
+		return m, textinput.Blink
+	}
+	prompt := f.prompts[f.idx]
+	assigned := value
+	if assigned == "" {
+		assigned = prompt.def
+	}
+	if prompt.masked && strings.TrimSpace(value) == "" {
+		m.println(m.st.warn.Render(nlp.T("db.password_required", lang)))
+		return m, textinput.Blink
+	}
+	switch prompt.key {
+	case "host":
+		f.creds.Host = assigned
+	case "port":
+		n, err := parseChoice(assigned)
+		if err != nil || n <= 0 {
+			m.println(m.st.warn.Render(nlp.T("db.invalid_value", lang)))
+			return m, textinput.Blink
+		}
+		f.creds.Port = n
+	case "dbname":
+		f.creds.Name = assigned
+	case "user":
+		f.creds.User = assigned
+	case "password":
+		f.creds.Password = assigned
+	}
+	f.idx++
+	if f.idx >= len(f.prompts) {
+		creds, provider, meta := f.creds, f.provider, f.meta
+		m.dbFlow = nil
+		m.input.ShowSuggestions = true
+		m.input.EchoMode = textinput.EchoNormal
+		m.env.DBCreds = creds
+		return m.dispatch(lookup("db"), []string{"install", provider}, meta)
+	}
+	m.applyDBEcho()
+	return m, textinput.Blink
+}
+
+func parseChoice(s string) (int, error) {
+	n := 0
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0, fmt.Errorf("not a number")
+		}
+		n = n*10 + int(r-'0')
+	}
+	if s == "" {
+		return 0, fmt.Errorf("empty")
+	}
+	return n, nil
 }
 
 // nowClock formats the transcript timestamp.

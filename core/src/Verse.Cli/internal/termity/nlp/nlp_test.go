@@ -34,8 +34,8 @@ func TestCatalogCompleteness(t *testing.T) {
 			}
 		}
 	}
-	if len(CanonicalVerbs) != 15 {
-		t.Errorf("CanonicalVerbs = %d, want 15", len(CanonicalVerbs))
+	if len(CanonicalVerbs) != 17 {
+		t.Errorf("CanonicalVerbs = %d, want 17", len(CanonicalVerbs))
 	}
 }
 
@@ -141,6 +141,13 @@ var golden = []goldenCase{
 	{"最近会话", "recent", nil, Zh},
 	{"帮助", "help", nil, Zh},
 	{"退出", "exit", nil, Zh},
+	{"安装依赖", "deps", []string{"install"}, Zh},
+	{"安装 Go 依赖", "deps", []string{"install", "go"}, Zh},
+	{"安装所有依赖", "deps", []string{"install"}, Zh},
+	{"校验 Go 依赖", "deps", []string{"verify", "go"}, Zh},
+	{"切换语言到中文", "lang", []string{"zh"}, Zh},
+	{"安装数据库", "db", []string{"install"}, Zh},
+	{"用 Docker 安装数据库", "db", []string{"install", "docker"}, Zh},
 
 	// English (en-US)
 	{"start core engine", "start", []string{"core"}, En},
@@ -173,6 +180,13 @@ var golden = []goldenCase{
 	{"help", "help", nil, En},
 	{"quit", "exit", nil, En},
 	{"strt core", "start", []string{"core"}, En},
+	{"install dependencies", "deps", []string{"install"}, En},
+	{"install .NET dependencies", "deps", []string{"install", "dotnet"}, En},
+	{"verify go dependencies", "deps", []string{"verify", "go"}, En},
+	{"check dependencies", "deps", []string{"verify"}, En},
+	{"switch language to japanese", "lang", []string{"ja"}, En},
+	{"install database", "db", []string{"install"}, En},
+	{"install database with podman", "db", []string{"install", "podman"}, En},
 
 	// Japanese (ja-JP)
 	{"コアエンジンを起動して", "start", []string{"core"}, Ja},
@@ -200,6 +214,10 @@ var golden = []goldenCase{
 	{"履歴", "recent", nil, Ja},
 	{"ヘルプ", "help", nil, Ja},
 	{"終了する", "exit", nil, Ja},
+	{"依存関係をインストール", "deps", []string{"install"}, Ja},
+	{"Goの依存関係をインストール", "deps", []string{"install", "go"}, Ja},
+	{"依存関係を検証", "deps", []string{"verify"}, Ja},
+	{"データベースをインストール", "db", []string{"install"}, Ja},
 }
 
 func TestGoldenCorpus(t *testing.T) {
