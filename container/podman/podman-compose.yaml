@@ -33,7 +33,7 @@ services:
       service: postgres
 
   valkey:
-    image: ${VALKEY_IMAGE:-docker.io/library/valkey:9.2.1-alpine}
+    image: ${VALKEY_IMAGE:-docker.io/valkey/valkey:9.2.1-alpine}
     container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_valkey
     env_file:
       - ./podman.env

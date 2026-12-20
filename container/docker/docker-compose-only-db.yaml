@@ -25,7 +25,7 @@ services:
       service: postgres
 
   valkey:
-    image: ${VALKEY_IMAGE:-valkey:9.2.1-alpine}
+    image: ${VALKEY_IMAGE:-valkey/valkey:9.2.1-alpine}
     container_name: ${ASAGITY_COMPOSE_PREFIX:-asagity}_valkey
     environment:
       VALKEY_PASSWORD: ${VALKEY_PASSWORD:-}

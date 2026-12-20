@@ -47,6 +47,17 @@ cd container/podman && ./stop.sh --volumes
 仅需要数据库时改用 `*-only-db.yaml`（启动脚本 `scripts/container/*`、`versetool db/cache-db`、
 `verse doctor` 自愈路径会用到）。`scripts/appmgr` 已弃用，勿再引用。
 
+> **开机自启（rootless Podman）**：compose 已声明 `restart: unless-stopped`，但 rootless
+> 容器的重启策略靠用户级 systemd 服务兑现，必须先启用 linger 才会在开机时拉起：
+>
+> ```bash
+> sudo loginctl enable-linger "$USER"   # 一次性；versetool db install podman 检测到未启用时会提示
+> loginctl show-user "$USER" -p Linger  # 应输出 Linger=yes
+> ```
+>
+> 未启用 linger 时容器只会在首次登录后恢复。macOS / Windows 的 Podman Desktop
+> 由虚拟机托管，不需要 linger。
+
 ## 版本统一（`container/build.env`）
 
 所有镜像版本只在 `container/build.env` 定义一次,Docker 与 Podman 通过 `--env-file`
