@@ -102,10 +102,11 @@ export function TaskManager({ onFlash }: TaskManagerProps) {
           label={t("taskbar.appList")}
           placement="above"
           width={280}
+          padding={2}
           isOpen={appsOpen}
           onOpenChange={setAppsOpen}
           content={
-            <div className="max-h-[60vh] overflow-y-auto overscroll-contain p-2">
+            <div className="max-h-[60vh] overflow-y-auto overscroll-contain">
               <div className="px-2 pb-2 text-[12px] font-semibold text-fgdim">{t("taskbar.appList")}</div>
               {apps.map((app) => {
                 const disabled = app.launch.kind === "disabled";
@@ -116,7 +117,7 @@ export function TaskManager({ onFlash }: TaskManagerProps) {
                     disabled={disabled}
                     title={disabled ? t("taskbar.comingSoon") : t(app.labelKey)}
                     onClick={() => launch(app)}
-                    className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-fg hover:bg-fg/5 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+                    className="flex w-full items-center gap-3 px-3 py-2 text-left text-fg hover:bg-fg/5 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
                   >
                     <Icon name={app.icon} fontSize={18} className="text-fgdim shrink-0" />
                     <span className="min-w-0 truncate text-[13px]">{t(app.labelKey)}</span>

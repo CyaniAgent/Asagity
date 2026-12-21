@@ -864,5 +864,18 @@
     "switchAccount": "切換帳號",
     "manageAccounts": "多用戶管理",
     "comingSoon": "開發中"
+  },
+  "statusCard": {
+    "title": "服務狀態",
+    "core": "系統核心",
+    "service": "服務與 App 環境",
+    "api": "API",
+    "online": "在線",
+    "maintenance": "維護",
+    "offline": "離線",
+    "unknown": "—",
+    "lastCheck": "最近檢測",
+    "recheck": "重新檢測",
+    "maintenanceHint": "維護狀態需後端支援"
   }
 }

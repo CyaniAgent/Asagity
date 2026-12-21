@@ -16,6 +16,42 @@
 
 export const ENGINE_HEALTH_PATH = "/healthz";
 export const API_HEALTH_PATH = "/healthz-api";
+/** .NET service/App 环境组件报告（经 /healthz-api 代理到 :2050 /healthz/service）。 */
+export const SERVICE_HEALTH_PATH = "/healthz-api/service";
+
+/** 组件健康报告（engine 与 service 共用 wire contract）。 */
+export interface ComponentHealthReport {
+  component: string;
+  mode: string;
+  status: "ok" | "degraded" | string;
+  /** null = 能力仍在开发中，不要臆造维护态 */
+  maintenance: boolean | null;
+  version: string;
+  checked_at: string;
+  checks: Record<string, { status: string; reason?: string }>;
+}
+
+/**
+ * 读取组件健康报告。返回 response.ok 与解析后的 data（失败时为 null）。
+ * engine 用 {ok, data} envelope，service 用 ApiResults.OkAt 的同形 envelope。
+ */
+export async function probeComponentHealth(
+  path: string,
+  timeoutMs = 2000,
+): Promise<{ ok: boolean; report: ComponentHealthReport | null }> {
+  try {
+    const res = await fetch(path, {
+      method: "GET",
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { "Cache-Control": "no-cache" },
+    });
+    const json = (await res.json()) as { ok?: boolean; data?: ComponentHealthReport };
+    const report = json?.data ?? null;
+    return { ok: res.ok, report };
+  } catch {
+    return { ok: false, report: null };
+  }
+}
 
 export const NET_API_PREFIX = "/api-net";
 

@@ -10,7 +10,8 @@
 > 「Asagity」英雄区重建为手机系统设置式（§9.11），并按用户反馈简化为照片直排（§9.12），
 > 补文字投影 / 去图标 / 图片禁右键（§9.13）；
 > 自由窗口活跃机制 + 真全屏修复（§9.14）；
-> 主页外壳（页面条带 + 任务管理器）方案定稿（§10）**
+> 主页外壳（页面条带 + 任务管理器）方案定稿（§10）；
+> **Surface 层级契约（§11）为浮层/卡片设计的规范性条文，详细方案见 `docs/design/`**
 > 适用范围：欢迎页及后续所有页面。规范性条文以本文为准；季节色值仍以
 > [`design-tokens.md`](./design-tokens.md) 为准；[`DESIGN.md`](./DESIGN.md) 中
 > §5 Glows、§8 渐变按钮等与本文冲突的条目**废除**（见 §8）。
@@ -800,6 +801,34 @@ Playwright E2E **8/8 断言 ALL PASS**：两窗初始层级正确、点非活跃
   开关禁用（代码保留，改 true 即恢复）。3s 高亮已改为 `pageStrip.flashTab(tileId)`。
   2026-11-23：登录态全部路由进新外壳；窗口「作为标签页打开」已修复（复用窗口内容渲染器，
   关闭浮层并开 Tab）；公开路由仍保留旧 RouteView/MainLayout。
+
+## 11. Surface 层级契约（浮层与卡片的规范）
+
+> 本节为规范性条文。详细调研、方案对比与验收见 `docs/design/overlay-surface-system.md`；
+> 具体浮层的历史决策见 `docs/design/topbar-and-user-menu.md`、`docs/design/connection-status-card.md`。
+
+- **一句话规则**：一个浮层只有一张卡，那张卡就是 `Popover` 的 surface。Astryx 提供结构与可访问性，
+  赛季主题提供视觉；**不在浮层 content 里重复实现底色/边框/圆角/阴影/padding**。
+- 四层契约：
+  - L0 页面底 `--color-background-body`；
+  - L1 结构容器 `bg-sheet` + `border-line` + `rounded-2xl`；
+  - **L2 浮层 surface = Astryx `Popover` 独占**（popover 底 + 冰纹边 + 16px 圆角 + `shadow-2xl`）；
+  - L3 行内态 = alpha tint（`bg-fg/5` / `bg-fg/10`），**无实心底、无边框、无阴影**。
+- **禁止** L2 内出现「border + background + box-shadow + padding」四件套的第二张卡
+  （Astryx 官方 Design Conventions 将 nested cards 列为异味）。用间距分组，不用容器套容器。
+- Popover 的外观（圆角/底色/描边/阴影）只在主题 `defineTheme({ components: { popover: { base } } })`
+  一处定义；调用点只传 `padding` / `width` / `placement`，**0 手写 surface class**。
+- 浮层内容用直接子元素：状态卡 `<h2>` / `<dl>` / `<hr aria-hidden>` / `<footer>`；
+  用户菜单 `<a>/<button>` / `<hr aria-hidden>`，每项默认无背景、hover 仅 L3 tint。
+- 圆角遵守同心规则：`r_inner ≈ r_outer − gap`，不随意给浮层内元素新圆角。
+- **例外**：segmented / choice 控件（宽度预设等）可保留 token 边框作为控件边界（WCAG 3:1），
+  其圆角按同心规则取 `rounded-lg`(8px = surface16 − padding8)；这不构成第二张卡。
+- 定位与动效交给 Astryx Popover（placement、碰撞、light-dismiss、reduced-motion），
+  不写 JS 坐标、不自建 z-index 层级；未来细粒度碰撞用 `@supports (position-area: block-end)`
+  内的 `position-try-fallbacks: flip-block, flip-inline` 渐进增强，不引 polyfill。
+- **当前进度（2026-12-21）**：§11 Surface 层级契约已实施——`defineTheme` 统一 Popover 外观
+  （16px / popover 底 / shadow），四处 Popover 调用点（状态卡、用户菜单、Tab 更多菜单、程序列表）
+  均删除内层自建卡与 `p-2`，统一由 `Popover padding` 提供；浏览器实测 0 嵌套卡。
 
 ---
 

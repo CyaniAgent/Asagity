@@ -1,6 +1,6 @@
 # 连接状态按钮与状态卡片方案（2026-12-15）
 
-- 项目：Asagity；分支：`Dev`；状态：**方案定稿，待实施**（本轮只探讨/写文档，不改代码）。
+- 项目：Asagity；分支：`Dev`；状态：**已实施（2026-12-15）**，浏览器实测通过（见文末实施记录）。
 - 范围：顶栏连接状态的交互形态 + 点击后弹出的「服务状态卡片」。
 - 落点：`web/src/components/topbar/ConnectionPill.tsx`、`web/src/stores/system.ts`、`web/src/lib/backend.ts`。
 
@@ -110,7 +110,20 @@
 | 重新检测 | footer 按钮可用，点击调用 `checkBackendHealth()`，loading 态与 `aria-label` 正确 |
 | 令牌 | 0 raw 色值 / 0 渐变 / 0 发光；明暗对比达标 |
 
-## 8. 风险与未决项
+## 8. 实施记录（2026-12-15）
+
+| 落点 | 实施 |
+| --- | --- |
+| `lib/backend.ts` | 新增 `ComponentHealthReport` 类型、`SERVICE_HEALTH_PATH`(`/healthz-api/service`) 与 `probeComponentHealth()`（引擎 `{ok,data}` 与 .NET `OkAt` 同形 envelope） |
+| `stores/system.ts` | `checkBackendHealth()` 并行抓 engine/service 报告 + API 探活；新增 `engineReport` / `serviceReport` / `lastHealthCheckAt`；后端口径为 `maintenance=true`→维护，`status ok`→在线，`degraded/error`→离线，`null`→— |
+| `ConnectionPill.tsx` | 从 `role="img"` 改为 `IconButton` + Astryx `Popover placement="below"`，视觉不变（纯图标、无容器）；`aria-label` 保留总体状态 |
+| `ServiceStatusCard.tsx` | 新建 `<article>` 卡片：`<h2>` + `<dl>` 三行（图标形状 + 文字状态 + token 色）+ 分隔线 + footer「重新检测」（`checkBackendHealth()`，loading 态）；缺数据显示「—」 |
+| i18n 四语种 | `statusCard.*`（标题 / 三项 / 三态 / 最近检测 / 重新检测 / 维护需后端支持） |
+
+**验证**：`tsc --noEmit` 0 / `vitest run` 87/87 / `vite build` ✓ 1.87s。
+浏览器实测（OpenCode in-app browser）：连接图标已是 `<button>` 且 `aria-expanded` 正常；卡片在图标下方弹出；三项状态分别为「系统核心 / 服务与 App 环境 / API」且每项都有不同图标 + 文字 + token 色（明 `rgb(12,132,98)` / 暗 `rgb(82,210,164)`）；「重新检测」点击后更新时间（18:51:23→18:51:28）且状态刷新；`Esc` 关闭并把焦点归还触发器；明/暗截图正常；控制台 0 错误。
+
+## 9. 风险与未决项
 
 - 后端 `maintenance` 字段尚未定义：本方案只规定前端读取契约（`503` 或 JSON `maintenance: true`），需要后端配合；未实现前「维护」态不会出现，卡片显示「—」，这是预期行为。
 - 「服务与 App 环境」目前以 `hostInfo` 可读性近似；若产品希望它代表别的维度（如前端资源/静态资源可用性），需重新定义探针，再改本方案 §5.3。

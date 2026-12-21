@@ -3,8 +3,11 @@ import type { HostInfo } from "@/types/models";
 import {
   API_HEALTH_PATH,
   ENGINE_HEALTH_PATH,
+  SERVICE_HEALTH_PATH,
   NET_API_PREFIX,
   probeHealth,
+  probeComponentHealth,
+  type ComponentHealthReport,
 } from "@/lib/backend";
 import { ERROR_CODES } from "@/lib/constants";
 
@@ -15,6 +18,10 @@ interface SystemState {
   isEngineOnline: boolean;
   isApiOnline: boolean;
   backendStatus: BackendStatus;
+  /** 组件健康报告：null 表示尚未加载/未知（诚实显示「—」） */
+  engineReport: ComponentHealthReport | null;
+  serviceReport: ComponentHealthReport | null;
+  lastHealthCheckAt: number | null;
   isFrontendOnlyMode: boolean;
   isDevMode: boolean;
   isInitialized: boolean;
@@ -48,6 +55,9 @@ export const useSystemStore = create<SystemState>()((set, get) => ({
   isEngineOnline: true,
   isApiOnline: true,
   backendStatus: "both",
+  engineReport: null,
+  serviceReport: null,
+  lastHealthCheckAt: null,
   isFrontendOnlyMode: false,
   isDevMode: false,
   isInitialized: false,
@@ -189,27 +199,33 @@ export const useSystemStore = create<SystemState>()((set, get) => ({
   // for NetworkStatus / MainLayout / timeline guards); the per-backend
   // flags expose the fine-grained state for debugging (Termity `vnet`).
   checkBackendHealth: async () => {
-    const [engineOk, apiOk] = await Promise.all([
-      probeHealth(ENGINE_HEALTH_PATH, 2000),
+    const [engine, service, apiOk] = await Promise.all([
+      probeComponentHealth(ENGINE_HEALTH_PATH, 2000),
+      probeComponentHealth(SERVICE_HEALTH_PATH, 2000),
       probeHealth(API_HEALTH_PATH, 2000),
     ]);
+    const engineOk = engine.ok;
+    const apiOkFinal = apiOk;
 
-    const status: BackendStatus = engineOk && apiOk
+    const status: BackendStatus = engineOk && apiOkFinal
       ? "both"
       : engineOk
         ? "engine-only"
-        : apiOk
+        : apiOkFinal
           ? "api-only"
           : "offline";
 
     set({
       isEngineOnline: engineOk,
-      isApiOnline: apiOk,
+      isApiOnline: apiOkFinal,
       backendStatus: status,
+      engineReport: engine.report,
+      serviceReport: service.report,
+      lastHealthCheckAt: Date.now(),
       isFirstCheck: false,
     });
 
-    if (engineOk || apiOk) {
+    if (engineOk || apiOkFinal) {
       get().restoreOnlineMode();
     } else if (!get().isDevMode) {
       get().triggerOfflineFallback();

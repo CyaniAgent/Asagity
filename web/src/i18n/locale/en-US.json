@@ -864,5 +864,18 @@
     "switchAccount": "Switch account",
     "manageAccounts": "Manage accounts",
     "comingSoon": "Coming soon"
+  },
+  "statusCard": {
+    "title": "Service status",
+    "core": "System core",
+    "service": "Service & App environment",
+    "api": "API",
+    "online": "Online",
+    "maintenance": "Maintenance",
+    "offline": "Offline",
+    "unknown": "—",
+    "lastCheck": "Last check",
+    "recheck": "Recheck",
+    "maintenanceHint": "Maintenance state requires backend support"
   }
 }

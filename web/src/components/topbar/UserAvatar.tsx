@@ -29,18 +29,20 @@ export function UserAvatar() {
   // 项目当前为单用户模型：多账号列表为空，整组不渲染。
   const accounts: { username: string; name: string; avatar?: string }[] = [];
 
+  /* L3 行内态：仅 alpha tint，无实心底/边框/圆角（design-standard §11） */
   const itemCls =
-    "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-fg hover:bg-fg/5 transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+    "flex w-full items-center gap-3 px-3 py-2 text-left text-fg hover:bg-fg/5 transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
     <Popover
       label={t("userMenu.account")}
       placement="below"
       width={272}
+      padding={2}
       isOpen={open}
       onOpenChange={setOpen}
       content={
-        <div className="p-2">
+        <>
           {/* 身份行：链接到个人页 */}
           <Link
             href={username ? `/user/${username}` : "/settings/profile"}
@@ -124,7 +126,7 @@ export function UserAvatar() {
             <Icon name="close" fontSize={16} />
             <Text as="span" type="label">{t("header.logout")}</Text>
           </button>
-        </div>
+        </>
       }
     >
       <IconButton

@@ -147,7 +147,9 @@ export default defineConfig({
       "/healthz-api": {
         target: "http://localhost:2050",
         changeOrigin: true,
-        rewrite: () => "/healthz",
+        // Preserve the suffix: /healthz-api/service must reach the .NET
+        // /healthz/service probe instead of collapsing onto /healthz.
+        rewrite: (path) => path.replace(/^\/healthz-api/, "/healthz"),
       },
       "/api": {
         target: "http://localhost:2048",

@@ -864,5 +864,18 @@
     "switchAccount": "アカウントを切り替え",
     "manageAccounts": "複数アカウント管理",
     "comingSoon": "近日公開"
+  },
+  "statusCard": {
+    "title": "サービス状態",
+    "core": "システムコア",
+    "service": "サービスとアプリ環境",
+    "api": "API",
+    "online": "オンライン",
+    "maintenance": "メンテナンス",
+    "offline": "オフライン",
+    "unknown": "—",
+    "lastCheck": "最終確認",
+    "recheck": "再確認",
+    "maintenanceHint": "メンテナンス状態はバックエンド対応が必要です"
   }
 }

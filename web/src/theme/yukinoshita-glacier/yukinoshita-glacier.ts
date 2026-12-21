@@ -44,6 +44,21 @@ export const yukinoshitaGlacierTheme = defineTheme({
   /* 4dp 基座 ×1 → inner 4 / element 8 / container 16 / page 24（rounded-2xl 家族对齐） */
   radius: { base: 4, multiplier: 1 },
 
+  /* 浮层表面 = L2 唯一卡片（design-standard §11）：Astryx 提供结构与可访问性，
+   * 赛季主题提供视觉。调用点不再手写 surface class，避免「卡中卡」。 */
+  components: {
+    popover: {
+      base: {
+        /* 项目 design-standard §2 container = 16px（Tailwind rounded-2xl 家族）；
+         * 不用 Astryx --radius-container（12px），后者与本项目档位不一致。 */
+        borderRadius: "16px",
+        backgroundColor: "var(--color-background-popover)",
+        borderColor: "var(--color-border)",
+        boxShadow: "var(--shadow-2xl)",
+      },
+    },
+  },
+
   /* 冰面滑行动效：起手缓、收尾利（fit winter recall） */
   motion: {
     fast: 150,

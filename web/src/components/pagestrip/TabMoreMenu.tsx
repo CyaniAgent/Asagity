@@ -27,17 +27,18 @@ export function TabMoreMenu({ tab, onPopOut }: TabMoreMenuProps) {
   const canForward = tab.history.index < tab.history.stack.length - 1;
 
   const item =
-    "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-fg hover:bg-fg/5 disabled:cursor-not-allowed disabled:opacity-50 transition-colors";
+    "flex w-full items-center gap-3 px-3 py-2 text-left text-fg hover:bg-fg/5 disabled:cursor-not-allowed disabled:opacity-50 transition-colors";
 
   return (
     <Popover
       label={t("tabbar.more")}
       placement="below"
       width={240}
+      padding={2}
       isOpen={open}
       onOpenChange={setOpen}
       content={
-        <div className="p-2">
+        <>
           <div className="px-3 pb-1 pt-1 text-[12px] font-semibold text-fgdim">{t("tabbar.widthSettings")}</div>
           <div className="flex gap-1 px-2 pb-2">
             {PRESETS.map((preset) => (
@@ -70,7 +71,7 @@ export function TabMoreMenu({ tab, onPopOut }: TabMoreMenuProps) {
               <span className={`block h-3 w-3 rounded-full bg-sheet transition-transform ${tab.autoWidth ? "translate-x-3" : ""}`} />
             </span>
           </button>
-          <div className="my-1 h-px bg-line" />
+          <hr aria-hidden className="my-1 border-line" />
           <button type="button" disabled={!canBack} onClick={() => { back(tab.id); setOpen(false); }} className={item}>
             <Icon name="arrow_left" fontSize={16} className="text-fgdim" />
             <Text as="span" type="label">{t("tabbar.back")}</Text>
@@ -87,7 +88,7 @@ export function TabMoreMenu({ tab, onPopOut }: TabMoreMenuProps) {
             <Icon name="settings" fontSize={16} className="text-fgdim" />
             <Text as="span" type="label">{t("tabbar.endTask")}</Text>
           </button>
-        </div>
+        </>
       }
     >
       <IconButton
