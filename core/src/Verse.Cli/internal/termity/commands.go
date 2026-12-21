@@ -92,7 +92,7 @@ func init() {
 	registry = []*command{
 		{
 			Name:  "start",
-			Usage: "/start [prod|dev|dbless] [service]",
+			Usage: "/start [prod|dev|lite] [service]",
 			Desc:  "start services (default: session mode, all)",
 			Run:   cmdStart,
 		},
@@ -104,7 +104,7 @@ func init() {
 		},
 		{
 			Name:  "restart",
-			Usage: "/restart [prod|dev|dbless] [service]",
+			Usage: "/restart [prod|dev|lite] [service]",
 			Desc:  "restart services (default: session mode, all)",
 			Run:   cmdRestart,
 		},
@@ -165,7 +165,7 @@ func init() {
 		},
 		{
 			Name:  "mode",
-			Usage: "/mode [prod|dev|dbless]",
+			Usage: "/mode [prod|dev|lite]",
 			Desc:  "show or switch the session mode",
 			Run:   cmdMode,
 		},
@@ -331,7 +331,7 @@ func capture(fn func()) []string {
 	return captureStream(fn, nil)
 }
 
-// resolveTarget parses "[prod|dev|dbless] [service]" against the session
+// resolveTarget parses "[prod|dev|lite] [service]" against the session
 // default, mirroring the argument form of `versetool start`.
 func resolveTarget(args []string, def mode.Mode) (string, mode.Mode, bool) {
 	svc, md := "all", def
@@ -370,7 +370,7 @@ func invalidUsage(env *Env, usage string) Outcome {
 func cmdStart(args []string, env *Env) Outcome {
 	svc, md, ok := resolveTarget(args, env.Mode)
 	if !ok {
-		return invalidUsage(env, "/start [prod|dev|dbless] [service]")
+		return invalidUsage(env, "/start [prod|dev|lite] [service]")
 	}
 	env.streamRunner(func() { _ = env.Runner.Start(svc, md) })
 	return Outcome{OK: true, Follow: loggable(svc)}
@@ -388,7 +388,7 @@ func cmdStop(args []string, env *Env) Outcome {
 func cmdRestart(args []string, env *Env) Outcome {
 	svc, md, ok := resolveTarget(args, env.Mode)
 	if !ok {
-		return invalidUsage(env, "/restart [prod|dev|dbless] [service]")
+		return invalidUsage(env, "/restart [prod|dev|lite] [service]")
 	}
 	env.streamRunner(func() { _ = env.Runner.Restart(svc, md) })
 	return Outcome{OK: true, Follow: loggable(svc)}
@@ -680,19 +680,101 @@ func cmdDBInstall(args []string, env *Env) Outcome {
 	return Outcome{OK: runErr == nil}
 }
 
+// cmdDBStart ensures the requested database services are running through
+// the discovery layer (reuse/start ours, create via compose when absent).
+func cmdDBStart(args []string, env *Env) Outcome {
+	targets, ok := runner.ParseDBTargets(args[1:])
+	if !ok {
+		return invalidUsage(env, "/db start [all|db|cache-db]")
+	}
+	lang := handlerLang(env)
+	var runErr error
+	env.streamRunner(func() {
+		for _, key := range targets {
+			if err := env.Runner.StartDBService(key, env.Mode); err != nil {
+				fmt.Printf("[FAIL] %s\n", nlp.Tf("deps.failed", lang, err))
+				runErr = err
+				return
+			}
+		}
+	})
+	return Outcome{OK: runErr == nil}
+}
+
+// cmdDBStop stops our database containers through the discovery layer.
+// Foreign instances are reported and left untouched.
+func cmdDBStop(args []string, env *Env) Outcome {
+	targets, ok := runner.ParseDBTargets(args[1:])
+	if !ok {
+		return invalidUsage(env, "/db stop [all|db|cache-db]")
+	}
+	var runErr error
+	env.streamRunner(func() {
+		for _, key := range targets {
+			if err := env.Runner.StopDBService(key); err != nil {
+				runErr = err
+				return
+			}
+		}
+	})
+	return Outcome{OK: runErr == nil}
+}
+
+// cmdSetenv shows or sets DB_RUNTIME (docker|podman|package|auto; default auto).
+func cmdSetenv(args []string, env *Env) Outcome {
+	lang := handlerLang(env)
+	current := env.Runner.RuntimePreference()
+	if len(args) < 2 {
+		return Outcome{OK: true, Lines: []string{
+			env.st.dim.Render(nlp.Tf("db.runtime_current", lang, current))}}
+	}
+	value, ok := runner.NormalizeDBRuntime(args[1])
+	if !ok || len(args) > 2 {
+		return invalidUsage(env, "/db setenv [docker|podman|package|auto]")
+	}
+	envPath := ".env"
+	if env.Cfg != nil {
+		envPath = env.Cfg.ProjectRoot + "/.env"
+	}
+	if err := runner.SetEnvValue(envPath, "DB_RUNTIME", value); err != nil {
+		return Outcome{OK: false, Lines: []string{env.st.fail.Render(err.Error())}}
+	}
+	if env.Cfg != nil {
+		if env.Cfg.Env == nil {
+			env.Cfg.Env = map[string]string{}
+		}
+		env.Cfg.Env["DB_RUNTIME"] = value
+	}
+	return Outcome{OK: true, Lines: []string{
+		env.st.ok.Render(nlp.Tf("db.runtime_set", lang, value))}}
+}
+
 func cmdDBLines(args []string, env *Env) Outcome {
-	if len(args) > 0 && args[0] == "install" {
-		return cmdDBInstall(args, env)
+	if len(args) > 0 {
+		switch args[0] {
+		case "install":
+			return cmdDBInstall(args, env)
+		case "start":
+			return cmdDBStart(args, env)
+		case "stop":
+			return cmdDBStop(args, env)
+		case "setenv":
+			return cmdSetenv(args, env)
+		}
 	}
 	st := env.st
 	lang := handlerLang(env)
 	lines := []string{
 		fmt.Sprintf("%-10s %s", localizedService(runner.Core, lang), env.Runner.EngineURL()),
 		fmt.Sprintf("mode      : %s", env.Mode),
+		nlp.Tf("db.runtime_line", lang, env.Runner.RuntimePreference()),
+	}
+	for _, key := range []string{runner.DB, runner.CacheDB} {
+		if pid := env.Runner.DBPID(key); pid > 0 {
+			lines = append(lines, nlp.Tf("db.pid_line", lang, localizedService(key, lang), pid))
+		}
 	}
 	switch env.Mode {
-	case mode.Databaseless:
-		lines = append(lines, st.dim.Render("storage   : "+nlp.T("db.none_storage", lang)))
 	case mode.Lite:
 		path := env.Cfg.LiteDBPath()
 		note := ""
@@ -740,7 +822,7 @@ func cmdMode(args []string, env *Env) Outcome {
 	}
 	m, ok := mode.Alias(args[0])
 	if !ok {
-		return invalidUsage(env, "/mode [prod|dev|dbless]")
+		return invalidUsage(env, "/mode [prod|dev|lite]")
 	}
 	env.Mode = m
 	return Outcome{OK: true, Lines: []string{

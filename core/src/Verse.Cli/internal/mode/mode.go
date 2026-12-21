@@ -15,8 +15,8 @@ import (
 type Mode string
 
 const (
-	// Databaseless runs the mock API without any database.
-	Databaseless Mode = "databaseless"
+	// Dev runs PostgreSQL + Valkey with disposable optimized container settings.
+	Dev Mode = "dev"
 	// Lite runs SQLite plus the in-process memory cache.
 	Lite Mode = "lite"
 	// Production runs PostgreSQL plus Redis (default).
@@ -32,8 +32,8 @@ const Default = Production
 // Parse normalizes s into a Mode.
 func Parse(s string) (Mode, bool) {
 	switch Mode(strings.ToLower(strings.TrimSpace(s))) {
-	case Databaseless:
-		return Databaseless, true
+	case Dev:
+		return Dev, true
 	case Lite:
 		return Lite, true
 	case Production:
@@ -45,12 +45,11 @@ func Parse(s string) (Mode, bool) {
 
 // Start aliases accepted by `versetool start` (and restart).
 var startAliases = map[string]Mode{
-	"prod":   Production,
-	"dev":    Lite,
-	"dbless": Databaseless,
+	"prod": Production,
+	"dev":  Dev,
 }
 
-// Alias resolves a start-mode argument: full names plus prod/dev/dbless.
+// Alias resolves a start-mode argument: full names plus prod/dev.
 func Alias(s string) (Mode, bool) {
 	if m, ok := Parse(s); ok {
 		return m, true
@@ -76,9 +75,9 @@ func Resolve(flagValue, raw string) Mode {
 	return Default
 }
 
-// NeedsExternalServices reports whether dockerized PostgreSQL/Redis are used.
+// NeedsExternalServices reports whether dockerized PostgreSQL/Valkey are used.
 func (m Mode) NeedsExternalServices() bool {
-	return m == Production
+	return m == Production || m == Dev
 }
 
 // String returns the wire value.

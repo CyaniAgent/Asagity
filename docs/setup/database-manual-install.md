@@ -20,7 +20,9 @@ docker compose -f container/docker/docker-compose-only-db.yaml up -d
 ```
 
 Podman (rootless; needs `podman-compose`, or use `versetool db install podman`,
-which falls back to plain `podman run`):
+which falls back to plain `podman run`). For throwaway development data,
+`versetool start dev` uses the `*-dev-db.yaml` variants (tmpfs storage,
+fsync/AOF off) instead of the persistent files above:
 
 ```bash
 export POSTGRES_PASSWORD='<choose-a-strong-password>'

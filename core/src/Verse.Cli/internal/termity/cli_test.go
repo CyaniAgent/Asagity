@@ -87,7 +87,7 @@ func TestDispatchPersistsModeAndLang(t *testing.T) {
 	m.env.Mode = mode.Production
 	// dispatch passes a pointer, so a handler's state change must be visible
 	// on the shared Env (the regression was a value copy in dispatch).
-	lookup("mode").Run([]string{"dev"}, m.env)
+	lookup("mode").Run([]string{"lite"}, m.env)
 	if m.env.Mode != mode.Lite {
 		t.Errorf("handler did not persist /mode: %s", m.env.Mode)
 	}

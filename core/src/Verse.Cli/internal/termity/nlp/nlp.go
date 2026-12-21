@@ -60,6 +60,9 @@ func Detect(s string) Lang {
 	if hasLanguageAlias(Ja, s) && !hasLanguageAlias(Zh, s) {
 		return Ja
 	}
+	if hasLanguageAlias(Zh, s) && !hasLanguageAlias(Ja, s) {
+		return Zh
+	}
 	if latin == 0 {
 		return Zh
 	}
@@ -177,17 +180,29 @@ type verbHit struct {
 // aliasPenalty discounts aliases that are conditions rather than intents:
 // "数据库" is a service slot, "模式" is part of "开发模式". Such aliases score
 // zero, so an actual verb alias like "启动" / "起動" wins the routing.
-func aliasPenalty(alias string) int {
-	for _, kind := range []string{"service", "mode", "flag", "action", "target"} {
+// aliasPenaltyFor discounts verb aliases that are really condition tokens.
+// An exact slot-alias match is fully discounted (e.g. verb alias "数据库" is
+// the db service slot); a substring of a longer slot alias (e.g. "运行时" in
+// "设置运行时") is discounted by one rune. The action slot is exempt when the
+// action name equals the verb itself ("start" the verb vs action "start").
+func aliasPenaltyFor(verb, alias string) int {
+	penalty := 0
+	for _, kind := range []string{"service", "mode", "flag", "action", "target", "deptarget", "provider", "lang"} {
 		for _, key := range slotKeys(kind) {
+			if kind == "action" && key == verb {
+				continue
+			}
 			for _, a := range slotAliases(kind, key) {
-				if a == alias || strings.Contains(a, alias) {
+				if a == alias {
 					return utf8.RuneCountInString(alias)
+				}
+				if strings.Contains(a, alias) && penalty < 1 {
+					penalty = 1
 				}
 			}
 		}
 	}
-	return 0
+	return penalty
 }
 
 type aliasHit struct {
@@ -224,7 +239,7 @@ func matchVerb(norm string) (verbHit, error) {
 			if !ok {
 				continue
 			}
-			runes := utf8.RuneCountInString(alias) - aliasPenalty(alias)
+			runes := utf8.RuneCountInString(alias) - aliasPenaltyFor(verb, alias)
 			if runes < 0 {
 				runes = 0
 			}
@@ -288,7 +303,7 @@ var argSpecs = map[string][]string{
 	"deps":    {"action", "deptarget"},
 	"lang":    {"lang"},
 	"app":     {"action", "name"},
-	"db":      {"action", "provider"},
+	"db":      {"action", "provider", "service"},
 	"mode":    {"mode"},
 	"recent":  {"name"},
 	"help":    {},
@@ -348,7 +363,7 @@ func removeAllAliases(work, kind string) string {
 }
 
 func classifyAction(alias string) string {
-	for _, key := range []string{"cache-clean", "build", "install", "verify", "list", "enable", "disable"} {
+	for _, key := range []string{"cache-clean", "build", "install", "verify", "start", "stop", "setenv", "list", "enable", "disable"} {
 		for _, a := range slotAliases("action", key) {
 			if _, ok := findAlias(alias, a); ok {
 				return key

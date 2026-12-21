@@ -9,6 +9,7 @@
 package runner
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -31,11 +32,9 @@ const LiteDeveloperPassword = "Asagity-dev1234"
 // ForMode lists the services that should run under md.
 func ForMode(md mode.Mode) []string {
 	switch md {
-	case mode.Databaseless:
-		return []string{Core}
 	case mode.Lite:
 		return []string{Core, Service}
-	default:
+	default: // dev and production both run the full containerized stack
 		return []string{DB, CacheDB, Core, Service}
 	}
 }
@@ -95,7 +94,7 @@ func (r *Runner) startOne(svc string, md mode.Mode) error {
 	case Service:
 		return r.startAPI(md)
 	case DB, CacheDB:
-		return r.composeUp(ComposeService(svc))
+		return r.resolveDatabaseService(ComposeService(svc), md)
 	default:
 		return fmt.Errorf("unknown service %q (want all|core|service|db|cache-db)", svc)
 	}
@@ -277,7 +276,7 @@ func (r *Runner) publishAPI(srcDir string) (string, error) {
 // dotNetRuntimeEnv returns the runtime knobs that keep the .NET process
 // small and predictable (see docs/backend/dotnet-performance.md).
 //
-//	dev / databaseless : workstation GC (fewer GC heaps and threads),
+//	dev / lite : workstation GC (fewer GC heaps and threads),
 //	                    a bounded heap limit, no tiered-PGO background work.
 //	production         : server GC for throughput, heap limit left at the
 //	                    container default (75%).
@@ -367,16 +366,44 @@ func (r *Runner) composeEnv() []string {
 	return out
 }
 
+// composeFileForMode picks the container file for a start: dev uses the
+// disposable tmpfs variant, everything else the persistent only-db file.
+func (r *Runner) composeFileForMode(md mode.Mode) (string, error) {
+	if md == mode.Dev {
+		dev := filepath.Join(r.cfg.ProjectRoot, "container", "docker", "docker-compose-dev-db.yaml")
+		if _, err := os.Stat(dev); err == nil {
+			return dev, nil
+		}
+		return "", fmt.Errorf("dev compose file missing: %s", dev)
+	}
+	return r.composeFile()
+}
+
 func (r *Runner) composeUp(svc string) error {
-	file, err := r.composeFile()
+	return r.composeUpMode(svc, mode.Production)
+}
+
+func (r *Runner) composeUpMode(svc string, md mode.Mode) error {
+	file, err := r.composeFileForMode(md)
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("docker", "compose", "-p", r.composeProjectName(), "-f", file, "up", "-d", svc)
+	// Stream output live (image pulls can take minutes; buffering hid all
+	// progress and made cold starts look hung) and wait for healthchecks so
+	// the engine never probes a still-initializing database. The timeout
+	// turns a stalled pull into a clear error instead of an endless spinner.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "compose", "-p", r.composeProjectName(), "-f", file, "up", "-d", "--wait", "--wait-timeout", "180", svc)
 	cmd.Dir = r.cfg.ProjectRoot
 	cmd.Env = r.composeEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("docker compose up %s: %v\n%s", svc, err, out)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return fmt.Errorf("docker compose up %s timed out after 10m0s (image pull may be stalled; check Docker Hub reachability and retry)", svc)
+		}
+		return fmt.Errorf("docker compose up %s: %w", svc, err)
 	}
 	fmt.Printf("[OK] %s container started\n", DisplayName(svc))
 	return nil
@@ -415,7 +442,9 @@ func (r *Runner) Stop(svc string) {
 			_ = r.proc.Kill(t)
 			fmt.Printf("[STOP] %s stopped\n", DisplayName(t))
 		case DB, CacheDB:
-			r.composeStop(t)
+			// Discovery-driven stop: works for compose, native-run and Podman
+			// containers alike, and never touches foreign instances.
+			_ = r.stopDatabaseService(ComposeService(t))
 		}
 	}
 }
@@ -445,6 +474,7 @@ func (r *Runner) Destroy(svc string) {
 			fmt.Printf("[KILL] %s force-killed\n", DisplayName(t))
 		case DB, CacheDB:
 			r.composeKill(t)
+			r.proc.ClearPID(t)
 		}
 	}
 }
@@ -532,15 +562,16 @@ func (r *Runner) containerName(service string) string {
 }
 
 func containerUp(name string) bool {
-	if !dockerOK() {
-		return false
+	if dockerOK() {
+		if out, err := exec.Command("docker", "ps", "--filter", "name="+name, "--format", "{{.Names}}").Output(); err == nil && len(out) > 0 {
+			return true
+		}
 	}
-	cmd := exec.Command("docker", "ps", "--filter", "name="+name, "--format", "{{.Names}}")
-	out, err := cmd.Output()
-	if err != nil {
-		return false
+	if lookPath("podman") {
+		out, err := exec.Command("podman", "ps", "--filter", "name="+name, "--format", "{{.Names}}").Output()
+		return err == nil && len(out) > 0
 	}
-	return len(out) > 0
+	return false
 }
 
 func dockerOK() bool {

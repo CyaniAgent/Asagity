@@ -1,6 +1,7 @@
 package nlp
 
 import (
+	"sort"
 	"strings"
 	"unicode/utf8"
 )
@@ -99,7 +100,12 @@ func removeAlias(s, alias string) string {
 // removeStopwords drops polite markers, particles and filler words. Latin
 // stopwords use word boundaries; CJK stopwords are folded out directly.
 func removeStopwords(s string) string {
-	for _, word := range stopwords() {
+	words := stopwords()
+	// Longest first: "切到" must be removed before its suffix "到", etc.
+	sort.SliceStable(words, func(i, j int) bool {
+		return utf8.RuneCountInString(words[i]) > utf8.RuneCountInString(words[j])
+	})
+	for _, word := range words {
 		if latinAlias(word) {
 			for {
 				idx, ok := findAlias(s, word)

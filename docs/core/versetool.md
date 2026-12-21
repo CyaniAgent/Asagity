@@ -34,8 +34,8 @@
 > 推导容器名；`config.Load()` 会合并根 `.env` 与 `container/build.env`，因此镜像版本与密钥
 > 无需额外 `--env-file` 即可参与 Compose 插值。
 
-运行模式：`prod`（production，全四服务）/ `dev`（lite，core + service + SQLite）/
-`dbless`（仅 core）。
+运行模式：`prod`（production，全四服务）/ `dev`（PG+Valkey 易失优化：tmpfs 数据 + 关 fsync/AOF，重启即新库）/
+`lite`（SQLite + 内存缓存，零外部进程）。原 `databaseless`/`dbless` 已于 2026-12 移除，纯前端调试改用 `lite`。
 
 ## 2. 两种使用形态
 
@@ -63,7 +63,7 @@ REPL，Yukinoshita Glacier 主题着色，每次启动为全新 Session（输入
 
 | 分类 | 命令 | 说明 |
 |---|---|---|
-| 生命周期 | `/start [prod\|dev\|dbless] [service]` | 构建并启动（默认 all + 会话模式），成功后**自动 follow 服务日志** |
+| 生命周期 | `/start [prod\|dev\|lite] [service]` | 构建并启动（默认 all + 会话模式），成功后**自动 follow 服务日志** |
 | | `/stop [service]` | 优雅停机，自动断开日志 follow |
 | | `/restart [mode] [service]` | 重启 |
 | | `/destroy [service]` | **inline 二次确认**（输入 `y`），紧急时可强杀 |
@@ -74,8 +74,8 @@ REPL，Yukinoshita Glacier 主题着色，每次启动为全新 Session（输入
 | | `/dev cache-clean` | 清理冗余构建缓存（实测释放 ~280 MiB），运行中产物/共享缓存只报告保留 |
 | 依赖 | `/deps [install\|verify] [go\|dotnet\|all]` | 顺次下载 Go（Engine+Cli）与 .NET（整 `Verse.slnx`）依赖，fail-fast；`verify` 做 `go mod verify` + 检查 restore 产物 |
 | 模块/数据 | `/app <list\|enable\|disable> [name]` | 模块管理 |
-| | `/db` | 数据库状态；`/db install [provider]` 安装/配置 PostgreSQL + Valkey（见 §3.5） |
-| 会话 | `/mode [prod\|dev\|dbless]` | 切换**本会话**模式，`/status` 头部实时反映 |
+| | `/db` | 数据库状态；`/db install [provider]` 安装/配置；`/db start\|stop [all\|db\|cache-db]` 启停我方容器；`/db setenv [docker\|podman\|package\|auto]` 设置运行时偏好（写 `.env` 的 `DB_RUNTIME`，默认 auto）。启动/状态会发现并复用已有容器（docker/podman ps）并记录其 pid 到 `.verse/pids/`，外部实例凭据不匹配只报错指引不接管 |
+| 会话 | `/mode [prod\|dev\|lite]` | 切换**本会话**模式，`/status` 头部实时反映 |
 | | `/lang [auto\|zh\|en\|ja]` | 查看或锁定**本会话**回复语言；`auto` 按输入自动识别（支持中/英/日） |
 | | `/recent [id]` | 历史 Session 列表 / 展开命令流水（自然语言输入另存 `nl_raw`/`lang`） |
 | | `/help` `/exit`（别名 `/q`、`/quit`） | 帮助 / 退出（Ctrl+C 分层：中断→断 follow→退出） |

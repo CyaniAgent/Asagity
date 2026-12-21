@@ -57,7 +57,6 @@
     "app.enabled": "已启用",
     "app.disabled": "已禁用",
     "app.none": "%s 下没有安装 .aap 应用",
-    "db.none_storage": "无（无数据库模拟模式）",
     "db.cache": "进程内内存（无外部服务）",
     "db.not_created": "（尚未创建）",
     "db.unreachable": "账户   ：%s 不可达（用 /start 启动）",
@@ -101,7 +100,11 @@
     "provider.panel": "面板已有实例（宝塔 / 1Panel）",
     "provider.apple": "Apple Container（macOS 26+）",
     "provider.manual": "手动安装（指引）",
-    "db.panel.notfound": "未检测到宝塔 / 1Panel。"
+    "db.panel.notfound": "未检测到宝塔 / 1Panel。",
+    "db.runtime_line": "运行时：%s",
+    "db.runtime_current": "DB_RUNTIME：%s（docker|podman|package|auto）",
+    "db.runtime_set": "DB_RUNTIME 已设为 %s",
+    "db.pid_line": "%s 的 pid：%d"
   },
   "verbs": {
     "start": [
@@ -163,6 +166,10 @@
       "插件"
     ],
     "db": [
+      "postgres",
+      "postgresql",
+      "valkey",
+      "运行时",
       "数据库安装",
       "装数据库",
       "安装数据库",
@@ -219,11 +226,14 @@
         "服务模块"
       ],
       "db": [
-        "数据库"
+        "数据库",
+        "postgresql",
+        "postgres"
       ],
       "cache-db": [
         "缓存数据库",
-        "瓦力基"
+        "瓦力基",
+        "valkey"
       ],
       "all": [
         "所有服务",
@@ -239,13 +249,12 @@
       ],
       "dev": [
         "开发模式",
-        "开发",
-        "轻量模式",
-        "轻量"
+        "开发"
       ],
-      "dbless": [
-        "无数据库",
-        "无库模式"
+      "lite": [
+        "轻量模式",
+        "轻量",
+        "lite"
       ]
     },
     "flag": {
@@ -295,6 +304,21 @@
         "校验",
         "验证",
         "检查"
+      ],
+      "start": [
+        "启动",
+        "开始"
+      ],
+      "stop": [
+        "停止",
+        "关闭"
+      ],
+      "setenv": [
+        "设置运行时",
+        "切换运行时",
+        "设置环境",
+        "运行时切",
+        "环境切到"
       ]
     },
     "target": {
@@ -377,6 +401,10 @@
       "manual": [
         "手动安装",
         "手动"
+      ],
+      "auto": [
+        "auto",
+        "自动"
       ]
     }
   },

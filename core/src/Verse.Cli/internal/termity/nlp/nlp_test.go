@@ -146,6 +146,9 @@ var golden = []goldenCase{
 	{"安装所有依赖", "deps", []string{"install"}, Zh},
 	{"校验 Go 依赖", "deps", []string{"verify", "go"}, Zh},
 	{"切换语言到中文", "lang", []string{"zh"}, Zh},
+	{"启动数据库", "start", []string{"db"}, Zh},
+	{"停止数据库", "stop", []string{"db"}, Zh},
+	{"把运行时切到 Podman", "db", []string{"setenv", "podman"}, Zh},
 	{"安装数据库", "db", []string{"install"}, Zh},
 	{"用 Docker 安装数据库", "db", []string{"install", "docker"}, Zh},
 
@@ -153,7 +156,8 @@ var golden = []goldenCase{
 	{"start core engine", "start", []string{"core"}, En},
 	{"start the core engine", "start", []string{"core"}, En},
 	{"start service modules", "start", []string{"service"}, En},
-	{"start core in lite mode", "start", []string{"dev", "core"}, En},
+	{"start core in lite mode", "start", []string{"lite", "core"}, En},
+	{"start core in dev mode", "start", []string{"dev", "core"}, En},
 	{"start database in production", "start", []string{"prod", "db"}, En},
 	{"start everything", "start", []string{"all"}, En},
 	{"please start the core engine", "start", []string{"core"}, En},
@@ -175,7 +179,7 @@ var golden = []goldenCase{
 	{"list apps", "app", []string{"list"}, En},
 	{"enable app foo", "app", []string{"enable", "foo"}, En},
 	{"database status", "db", nil, En},
-	{"switch to lite mode", "mode", []string{"dev"}, En},
+	{"switch to lite mode", "mode", []string{"lite"}, En},
 	{"recent sessions", "recent", nil, En},
 	{"help", "help", nil, En},
 	{"quit", "exit", nil, En},
@@ -185,6 +189,8 @@ var golden = []goldenCase{
 	{"verify go dependencies", "deps", []string{"verify", "go"}, En},
 	{"check dependencies", "deps", []string{"verify"}, En},
 	{"switch language to japanese", "lang", []string{"ja"}, En},
+	{"switch runtime to auto", "db", []string{"setenv", "auto"}, En},
+	{"stop valkey", "stop", []string{"cache-db"}, En},
 	{"install database", "db", []string{"install"}, En},
 	{"install database with podman", "db", []string{"install", "podman"}, En},
 
@@ -218,6 +224,7 @@ var golden = []goldenCase{
 	{"Goの依存関係をインストール", "deps", []string{"install", "go"}, Ja},
 	{"依存関係を検証", "deps", []string{"verify"}, Ja},
 	{"データベースをインストール", "db", []string{"install"}, Ja},
+	{"データベースを停止", "stop", []string{"db"}, Ja},
 }
 
 func TestGoldenCorpus(t *testing.T) {

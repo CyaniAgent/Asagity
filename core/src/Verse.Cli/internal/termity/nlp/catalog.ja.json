@@ -57,7 +57,6 @@
     "app.enabled": "有効",
     "app.disabled": "無効",
     "app.none": "%s に .aap アプリがありません",
-    "db.none_storage": "なし（データベースレス模擬モード）",
     "db.cache": "プロセス内メモリ（外部サービスなし）",
     "db.not_created": "（未作成）",
     "db.unreachable": "アカウント: %s に接続できません（/start で起動）",
@@ -101,7 +100,11 @@
     "provider.panel": "パネルの既存インスタンス（宝塔 / 1Panel）",
     "provider.apple": "Apple Container（macOS 26+）",
     "provider.manual": "手動インストール（ガイド）",
-    "db.panel.notfound": "このホストでは宝塔 / 1Panel が検出されませんでした。"
+    "db.panel.notfound": "このホストでは宝塔 / 1Panel が検出されませんでした。",
+    "db.runtime_line": "ランタイム: %s",
+    "db.runtime_current": "DB_RUNTIME: %s（docker|podman|package|auto）",
+    "db.runtime_set": "DB_RUNTIME を %s に設定しました",
+    "db.pid_line": "%s の pid: %d"
   },
   "verbs": {
     "start": [
@@ -154,6 +157,10 @@
       "アプリ"
     ],
     "db": [
+      "postgres",
+      "valkey",
+      "データベース",
+      "ランタイム",
       "データベースを構築",
       "データベースをセットアップ",
       "データベースをインストール",
@@ -202,11 +209,14 @@
       ],
       "db": [
         "データベース",
-        "DB"
+        "DB",
+        "postgres",
+        "postgresql"
       ],
       "cache-db": [
         "キャッシュデータベース",
-        "バルキー"
+        "バルキー",
+        "valkey"
       ],
       "all": [
         "すべて",
@@ -221,12 +231,11 @@
       ],
       "dev": [
         "開発モード",
-        "開発",
-        "ライト"
+        "開発"
       ],
-      "dbless": [
-        "データベースなし",
-        "DBなし"
+      "lite": [
+        "ライト",
+        "lite"
       ]
     },
     "flag": {
@@ -268,6 +277,18 @@
       "verify": [
         "検証",
         "確認"
+      ],
+      "start": [
+        "起動",
+        "開始"
+      ],
+      "stop": [
+        "停止",
+        "終了"
+      ],
+      "setenv": [
+        "ランタイム設定",
+        "環境設定"
       ]
     },
     "target": {
@@ -344,6 +365,10 @@
       "manual": [
         "手動インストール",
         "手動"
+      ],
+      "auto": [
+        "auto",
+        "自動"
       ]
     }
   },

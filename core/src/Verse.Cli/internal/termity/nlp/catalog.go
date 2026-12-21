@@ -127,11 +127,11 @@ func slotKeys(kind string) []string {
 	case "service":
 		return []string{"core", "service", "db", "cache-db", "all"}
 	case "mode":
-		return []string{"prod", "dev", "dbless"}
+		return []string{"prod", "dev", "lite"}
 	case "flag":
 		return []string{"follow", "off"}
 	case "action":
-		return []string{"list", "enable", "disable", "build", "cache-clean", "install", "verify"}
+		return []string{"list", "enable", "disable", "build", "cache-clean", "install", "verify", "start", "stop", "setenv"}
 	case "target":
 		return []string{"core", "service", "web", "all"}
 	case "deptarget":
@@ -139,7 +139,7 @@ func slotKeys(kind string) []string {
 	case "lang":
 		return []string{"auto", "zh", "en", "ja"}
 	case "provider":
-		return []string{"docker", "podman", "package", "panel", "apple", "manual"}
+		return []string{"docker", "podman", "package", "panel", "apple", "manual", "auto"}
 	}
 	return nil
 }

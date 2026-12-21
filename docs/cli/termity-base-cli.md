@@ -50,7 +50,7 @@
 
 | 命令 | 等价旧形式 | 说明 |
 |---|---|---|
-| `/start [prod\|dev\|dbless] [service]` | `versetool start ...` | 默认 all + 当前会话模式 |
+| `/start [prod\|dev\|lite] [service]` | `versetool start ...` | 默认 all + 当前会话模式 |
 | `/stop [service]` | `versetool stop ...` | 优雅停机 |
 | `/restart [mode] [service]` | `versetool restart ...` | |
 | `/destroy [service]` | 菜单 4) destroy all | **inline 二次确认**：提示后输入 `y` 才执行 |
@@ -59,7 +59,7 @@
 | `/dev <build [...]\|cache-clean>` | （新） | 开发者工具，见 §3.4 |
 | `/app <list\|enable\|disable ...>` | 菜单 10 | |
 | `/db` | 菜单 d) | db status |
-| `/mode [prod\|dev\|dbless]` | 菜单 m) | 切换**本会话**模式，/status 头部实时反映 |
+| `/mode [prod\|dev\|lite]` | 菜单 m) | 切换**本会话**模式，/status 头部实时反映 |
 | `/deps [install\|verify] [go\|dotnet\|all]` | `versetool deps ...` | 顺次安装/校验 Go（Engine+Cli）与 .NET（整 slnx）依赖，fail-fast |
 | `/lang [auto\|zh\|en\|ja]` | （新） | 查看或锁定**本会话**回复语言；`auto` 按输入自动识别 |
 | `/recent [id]` | （新） | 列出历史 Session；带 id 则展开该会话命令流水（自然语言输入另存 `nl_raw`/`lang`） |

@@ -6,7 +6,7 @@
 //
 // Global flag:
 //
-//	--mode=databaseless|lite|production   overrides everything for this run.
+//	--mode=dev|lite|production   overrides everything for this run.
 //
 // Services: core (Core Engine, Go daemon :SERVER_PORT), service (Service
 // Modules, C# :VERSE_API_PORT), db + cache-db containers (production only).
@@ -34,7 +34,7 @@ import (
 const usage = `versetool - Verse tool, the Asagity server manager
 
 Usage:
-  versetool [--mode=<databaseless|lite|production>] <command> [args]
+  versetool [--mode=<dev|lite|production>] <command> [args]
   versetool                          interactive Termity Base CLI (TTY only)
 
 Interactive mode (Termity Base CLI):
@@ -49,10 +49,10 @@ Service keys (arguments): core | service | db | cache-db | all
 Display names: Core Engine | Service Modules | Database | Valkey
 
 Commands:
-  start [prod|dev|dbless] [service]   start services (default: prod, all)
+  start [prod|dev|lite] [service]   start services (default: prod, all)
   stop [all|core|service|db|cache-db] stop services (default: all)
   destroy [-y] [all|core|service|db|cache-db]  force-kill, asks y/N; -y for scripts
-  restart [prod|dev|dbless] [service] restart services (default: prod, all)
+  restart [prod|dev|lite] [service] restart services (default: prod, all)
   status                              three-level status: process, port, /healthz
   logs <core|service>                 print last 50 log lines
   health                              check Core Engine + Service Modules /healthz
@@ -62,15 +62,18 @@ Commands:
   app enable <name>                   enable an application
   app disable <name>                  disable an application
   db status                           show database mode, path and seeded account
+  db start [all|db|cache-db]          start database containers (reuse existing when present)
+  db stop [all|db|cache-db]           stop our database containers (foreign ones untouched)
+  db setenv [docker|podman|package|auto]  show/set DB_RUNTIME preference (default auto)
   db install [provider]               install/configure PostgreSQL + Valkey (docker|podman|package|panel|apple|manual)
   help                                show this help
 
 Start shorthands (service defaults to all):
   start          production
   start prod     production (PostgreSQL + Valkey via docker)
-  start dev      developing lite (SQLite + in-process cache)
-  start dbless   databaseless mock API (UI design / debugger)
-  start dev service  lite mode, Service Modules only
+  start dev      dev stack (PostgreSQL + Valkey, disposable tmpfs data)
+  start lite     developing lite (SQLite + in-process cache)
+  start dev service  dev mode, Service Modules only
 
 Mode precedence: --mode flag > start shorthand > ASAGITY_MODE > production.
 status/logs/health/doctor resolve the mode the usual way (--mode > ASAGITY_MODE > production).
@@ -171,8 +174,17 @@ func run(argv []string) error {
 	case "app":
 		return cmdApp(cfg, rest[1:])
 	case "db":
-		if len(rest) > 1 && rest[1] == "install" {
-			return cmdDBInstall(cfg, r, rest[2:])
+		if len(rest) > 1 {
+			switch rest[1] {
+			case "install":
+				return cmdDBInstall(cfg, r, rest[2:])
+			case "start":
+				return cmdDBStart(cfg, r, md, rest[2:])
+			case "stop":
+				return cmdDBStop(cfg, r, rest[2:])
+			case "setenv":
+				return cmdDBSetenv(cfg, rest[2:])
+			}
 		}
 		return cmdDB(cfg, r, md)
 	case "help", "-h", "--help":
@@ -552,18 +564,76 @@ func cmdDBInstall(cfg *config.Config, r *runner.Runner, args []string) error {
 	return fmt.Errorf("unknown provider %q", provider)
 }
 
+// cmdDBStart ensures the requested database services are running through
+// the discovery layer (reuse/start ours, create via compose when absent).
+func cmdDBStart(cfg *config.Config, r *runner.Runner, md mode.Mode, args []string) error {
+	targets, ok := runner.ParseDBTargets(args)
+	if !ok {
+		return fmt.Errorf("usage: versetool db start [all|db|cache-db]")
+	}
+	for _, key := range targets {
+		if err := r.StartDBService(key, md); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cmdDBStop stops our database containers through the discovery layer.
+// Foreign instances are reported and left untouched.
+func cmdDBStop(cfg *config.Config, r *runner.Runner, args []string) error {
+	targets, ok := runner.ParseDBTargets(args)
+	if !ok {
+		return fmt.Errorf("usage: versetool db stop [all|db|cache-db]")
+	}
+	for _, key := range targets {
+		if err := r.StopDBService(key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cmdDBSetenv shows or sets DB_RUNTIME in the root .env (default: auto).
+func cmdDBSetenv(cfg *config.Config, args []string) error {
+	if len(args) == 0 {
+		pref := runner.DBRuntimeAuto
+		if v, ok := runner.NormalizeDBRuntime(cfg.Env["DB_RUNTIME"]); ok {
+			pref = v
+		}
+		fmt.Printf("DB_RUNTIME: %s\n", pref)
+		return nil
+	}
+	if len(args) > 1 {
+		return fmt.Errorf("usage: versetool db setenv [docker|podman|package|auto]")
+	}
+	value, ok := runner.NormalizeDBRuntime(args[0])
+	if !ok || args[0] == "" {
+		return fmt.Errorf("usage: versetool db setenv [docker|podman|package|auto]")
+	}
+	if err := runner.SetEnvValue(cfg.ProjectRoot+"/.env", "DB_RUNTIME", value); err != nil {
+		return err
+	}
+	cfg.Env["DB_RUNTIME"] = value
+	fmt.Printf("[OK] DB_RUNTIME=%s\n", value)
+	return nil
+}
+
 func cmdDB(cfg *config.Config, r *runner.Runner, md mode.Mode) error {
 	fmt.Printf("DATABASE STATUS (mode: %s)\n", md)
 	fmt.Println(strings.Repeat("-", 52))
+	fmt.Printf("  runtime     : %s\n", r.RuntimePreference())
+	for _, key := range []string{runner.DB, runner.CacheDB} {
+		if pid := r.DBPID(key); pid > 0 {
+			fmt.Printf("  %-10s pid: %d\n", runner.DisplayName(key), pid)
+		}
+	}
 
 	switch md {
 	case mode.Lite:
 		fmt.Printf("  engine      : %s\n", r.EngineURL())
 		fmt.Printf("  sqlite path : %s\n", cfg.LiteDBPath())
 		fmt.Printf("  cache       : in-process memory (no external service)\n")
-	case mode.Databaseless:
-		fmt.Printf("  engine      : %s\n", r.EngineURL())
-		fmt.Println("  storage     : none (databaseless mock mode)")
 	default:
 		fmt.Printf("  engine      : %s\n", r.EngineURL())
 		fmt.Printf("  postgres    : %s:%s/%s\n", cfg.Env["DB_HOST"], cfg.Env["DB_PORT"], cfg.Env["DB_NAME"])
@@ -585,7 +655,7 @@ func cmdDB(cfg *config.Config, r *runner.Runner, md mode.Mode) error {
 	default:
 		fmt.Printf("  account     : %s <%s>\n", acc.Username, acc.Email)
 		fmt.Printf("  group       : %s (%s)\n", acc.Group, acc.GroupID)
-		if md == mode.Lite {
+		if md == mode.Lite || md == mode.Dev {
 			fmt.Printf("  password    : %s (fixed dev credential)\n", runner.LiteDeveloperPassword)
 		}
 	}

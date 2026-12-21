@@ -57,7 +57,6 @@
     "app.enabled": "enabled",
     "app.disabled": "disabled",
     "app.none": "no .aap applications installed under %s",
-    "db.none_storage": "none (databaseless mock mode)",
     "db.cache": "in-process memory (no external service)",
     "db.not_created": " (not created yet)",
     "db.unreachable": "account   : %s unreachable (start it with /start)",
@@ -101,7 +100,11 @@
     "provider.panel": "Existing panel instance (BT / 1Panel)",
     "provider.apple": "Apple Container (macOS 26+)",
     "provider.manual": "Manual Installation (guide)",
-    "db.panel.notfound": "No BT Panel / 1Panel detected on this host."
+    "db.panel.notfound": "No BT Panel / 1Panel detected on this host.",
+    "db.runtime_line": "runtime : %s",
+    "db.runtime_current": "DB_RUNTIME: %s (docker|podman|package|auto)",
+    "db.runtime_set": "DB_RUNTIME set to %s",
+    "db.pid_line": "%s pid: %d"
   },
   "verbs": {
     "start": [
@@ -166,6 +169,10 @@
       "application"
     ],
     "db": [
+      "postgresql",
+      "postgres",
+      "valkey",
+      "runtime",
       "install db",
       "setup database",
       "install database",
@@ -222,7 +229,9 @@
       ],
       "db": [
         "database",
-        "db"
+        "db",
+        "postgres",
+        "postgresql"
       ],
       "cache-db": [
         "valkey",
@@ -242,16 +251,13 @@
         "production mode"
       ],
       "dev": [
-        "lite mode",
         "dev mode",
         "development",
-        "lite",
         "dev"
       ],
-      "dbless": [
-        "databaseless",
-        "dbless",
-        "database-less"
+      "lite": [
+        "lite mode",
+        "lite"
       ]
     },
     "flag": {
@@ -300,6 +306,19 @@
         "verify",
         "check",
         "validate"
+      ],
+      "start": [
+        "start",
+        "begin"
+      ],
+      "stop": [
+        "stop",
+        "halt"
+      ],
+      "setenv": [
+        "setenv",
+        "set runtime",
+        "switch runtime"
       ]
     },
     "target": {
@@ -379,6 +398,10 @@
       "manual": [
         "manual",
         "manual installation"
+      ],
+      "auto": [
+        "auto",
+        "automatically"
       ]
     }
   },

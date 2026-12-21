@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/config"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/mode"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/runner"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Cli/internal/termity/nlp"
@@ -45,16 +46,16 @@ func TestResolveTarget(t *testing.T) {
 		wantOK  bool
 	}{
 		{nil, mode.Lite, "all", mode.Lite, true},
-		{[]string{"dev"}, mode.Production, "all", mode.Lite, true},
+		{[]string{"dev"}, mode.Production, "all", mode.Dev, true},
 		{[]string{"prod"}, mode.Lite, "all", mode.Production, true},
-		{[]string{"dbless"}, mode.Lite, "all", mode.Databaseless, true},
+		{[]string{"lite"}, mode.Production, "all", mode.Lite, true},
 		{[]string{"service"}, mode.Lite, "service", mode.Lite, true},
-		{[]string{"dev", "service"}, mode.Production, "service", mode.Lite, true},
-		{[]string{"dbless", "core"}, mode.Lite, "core", mode.Databaseless, true},
+		{[]string{"dev", "service"}, mode.Production, "service", mode.Dev, true},
+		{[]string{"lite", "core"}, mode.Production, "core", mode.Lite, true},
 		{[]string{"engine"}, mode.Lite, "core", mode.Lite, true}, // legacy alias
 		{[]string{"api"}, mode.Lite, "service", mode.Lite, true}, // legacy alias
 		{[]string{"bogus"}, mode.Lite, "", mode.Lite, false},
-		{[]string{"dev", "bogus"}, mode.Lite, "", mode.Lite, false},
+		{[]string{"dev", "bogus"}, mode.Lite, "", mode.Dev, false},
 	}
 	for _, c := range cases {
 		svc, md, ok := resolveTarget(c.args, c.def)
@@ -138,6 +139,28 @@ func TestCmdDBInstallUnknownProvider(t *testing.T) {
 	env := &Env{st: newStyles()}
 	if out := cmdDBInstall([]string{"install", "bogus"}, env); out.OK {
 		t.Error("unknown provider should fail")
+	}
+}
+
+func TestCmdDBAdminInvalidArgsAndSetenv(t *testing.T) {
+	env := &Env{st: newStyles(), Cfg: &config.Config{ProjectRoot: t.TempDir(), Env: map[string]string{}}}
+	if out := cmdDBStart([]string{"start", "bogus"}, env); out.OK {
+		t.Error("cmdDBStart bogus should fail")
+	}
+	if out := cmdDBStop([]string{"stop", "bogus"}, env); out.OK {
+		t.Error("cmdDBStop bogus should fail")
+	}
+	out := cmdSetenv([]string{"setenv", "podman"}, env)
+	if !out.OK {
+		t.Fatalf("cmdSetenv podman = %+v", out)
+	}
+	data, err := os.ReadFile(env.Cfg.ProjectRoot + "/.env")
+	if err != nil || !strings.Contains(string(data), "DB_RUNTIME=podman") {
+		t.Errorf("setenv did not persist: %v %q", err, data)
+	}
+	out = cmdSetenv([]string{"setenv", "bogus"}, env)
+	if out.OK {
+		t.Error("cmdSetenv bogus should fail")
 	}
 }
 

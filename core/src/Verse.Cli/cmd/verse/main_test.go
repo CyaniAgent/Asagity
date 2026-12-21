@@ -16,15 +16,15 @@ func TestResolveStart(t *testing.T) {
 	}{
 		{"bare start is production", nil, "", "all", mode.Production},
 		{"start prod", []string{"prod"}, "", "all", mode.Production},
-		{"start dev", []string{"dev"}, "", "all", mode.Lite},
-		{"start dbless", []string{"dbless"}, "", "all", mode.Databaseless},
-		{"start dev service", []string{"dev", "service"}, "", "service", mode.Lite},
+		{"start dev", []string{"dev"}, "", "all", mode.Dev},
+		{"start lite", []string{"lite"}, "", "all", mode.Lite},
+		{"start dev service", []string{"dev", "service"}, "", "service", mode.Dev},
 		{"start core keeps production", []string{"core"}, "", "core", mode.Production},
-		{"start dev api (legacy)", []string{"dev", "api"}, "", "api", mode.Lite},
+		{"start dev api (legacy)", []string{"dev", "api"}, "", "api", mode.Dev},
 		{"start engine (legacy)", []string{"engine"}, "", "engine", mode.Production},
-		{"flag wins over alias", []string{"dbless"}, "lite", "all", mode.Lite},
-		{"flag alone", nil, "databaseless", "all", mode.Databaseless},
-		{"bad flag falls back to alias", []string{"dev"}, "bogus", "all", mode.Lite},
+		{"flag wins over alias", []string{"lite"}, "dev", "all", mode.Dev},
+		{"flag alone", nil, "dev", "all", mode.Dev},
+		{"bad flag falls back to alias", []string{"dev"}, "bogus", "all", mode.Dev},
 	}
 	for _, c := range cases {
 		svc, md := resolveStart(c.args, c.flag)

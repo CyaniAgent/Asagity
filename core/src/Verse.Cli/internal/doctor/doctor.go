@@ -95,7 +95,7 @@ func Run(cfg *config.Config, r *runner.Runner, md mode.Mode) []Check {
 	add("core-process", st[runner.Core].Process, ":"+cfg.EnginePort)
 	add("core-health", coreHealth, r.EngineURL()+"/healthz")
 
-	if md != mode.Databaseless {
+	{
 		serviceHealth := process.HealthOK(r.APIURL()+"/healthz", 3*time.Second)
 		add("service-health", serviceHealth, r.APIURL()+"/healthz")
 	}

@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -424,7 +425,9 @@ func WriteDBEnv(path string, cfg DBConfig) error {
 // ---------- execution ----------
 
 func streamCmdEnv(dir string, extra map[string]string, name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Env = mergeEnvLocal(os.Environ(), extra)
 	cmd.Stdout = os.Stdout
@@ -495,7 +498,7 @@ func (r *Runner) StartDBContainers(engine string, cfg DBConfig) error {
 			return r.startPodmanNative(cfg)
 		}
 	default:
-		err = streamCmdEnv(r.cfg.ProjectRoot, env, "docker", "compose", "-f", file, "up", "-d")
+		err = streamCmdEnv(r.cfg.ProjectRoot, env, "docker", "compose", "-f", file, "up", "-d", "--wait", "--wait-timeout", "180")
 	}
 	if err != nil {
 		return fmt.Errorf("start %s containers: %w", engine, err)

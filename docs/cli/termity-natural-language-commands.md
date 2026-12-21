@@ -138,7 +138,7 @@ Service slots:
 | `cache-db` | 缓存数据库 / 瓦力基 | Valkey / cache-db | バルキー / キャッシュデータベース |
 | `all` | 所有 / 全部 | all / everything | すべて / 全部 |
 
-Mode slots: `production | 生产 / 生产模式 | production / prod | 本番 / プロダクション`; `lite | 开发 / 轻量 | lite / dev / development | 開発 / ライト`; `databaseless | 无数据库 | databaseless / dbless | データベースなし`.
+Mode slots: `production | 生产 / 生产模式 | production / prod | 本番 / プロダクション`; `dev | 开发 / 开发模式 | dev / development | 開発 / 開発モード`; `lite | 轻量 | lite | ライト`. (The former databaseless mode was removed in Dec 2026.)
 
 Flag slots: `-f | 实时 / 跟踪 / 跟随 | follow / tail / -f | リアルタイム / フォロー`; `off | 解除 / 停止跟随 | off / detach | オフ / 解除`.
 

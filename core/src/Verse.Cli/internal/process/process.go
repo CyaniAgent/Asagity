@@ -88,6 +88,18 @@ func (m *Manager) clearPid(name string) {
 	}
 }
 
+// WritePID records a pid for a service (used for database containers too,
+// whose pids are discovered rather than spawned).
+func (m *Manager) WritePID(name string, pid int) error {
+	if err := os.MkdirAll(m.PIDDir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(m.pidFile(name), []byte(strconv.Itoa(pid)), 0o644)
+}
+
+// ClearPID removes any recorded pid (current and legacy stems).
+func (m *Manager) ClearPID(name string) { m.clearPid(name) }
+
 // PidOf reads the recorded pid, or 0 when absent/stale.
 func (m *Manager) PidOf(name string) int {
 	if pid := m.readPid(m.pidFile(name)); pid > 0 {

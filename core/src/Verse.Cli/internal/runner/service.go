@@ -27,6 +27,7 @@ var legacyNames = map[string]string{
 	"engine": Core,
 	"api":    Service,
 	"redis":  CacheDB,
+	"valkey": CacheDB,
 }
 
 // Normalize resolves a user-supplied token to a canonical short key.
