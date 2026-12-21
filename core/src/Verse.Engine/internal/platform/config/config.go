@@ -16,13 +16,13 @@ type Config struct {
 	ServerPort string
 	// Mode is the raw ASAGITY_MODE value; resolved to mode.Mode at boot.
 	// Empty means production. The --mode flag overrides it.
-	Mode             string
-	SQLitePath       string
-	DBHost           string
-	DBPort           string
-	DBUser           string
-	DBPassword       string
-	DBName           string
+	Mode       string
+	SQLitePath string
+	DBHost     string
+	DBPort     string
+	DBUser     string
+	DBPassword string
+	DBName     string
 	// Cache config is Valkey-first. REDIS_* env names are deprecated aliases
 	// kept only so existing deployments do not lose their cache connection.
 	RedisAddr        string

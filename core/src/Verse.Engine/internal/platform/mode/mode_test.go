@@ -7,7 +7,7 @@ import (
 
 func TestParse(t *testing.T) {
 	cases := map[string]Mode{
-		"databaseless": Databaseless,
+		"dev":          Dev,
 		"Lite":         Lite,
 		" PRODUCTION ": Production,
 		"":             Default,
@@ -32,8 +32,8 @@ func TestResolvePrecedence(t *testing.T) {
 	if got := Resolve("--unused--", ""); got != Lite {
 		t.Errorf("Resolve env: got %v, want lite", got)
 	}
-	if got := Resolve("databaseless", "lite"); got != Databaseless {
-		t.Errorf("Resolve flag wins: got %v, want databaseless", got)
+	if got := Resolve("dev", "lite"); got != Dev {
+		t.Errorf("Resolve flag wins: got %v, want dev", got)
 	}
 	if got := Resolve("", ""); got != Lite {
 		t.Errorf("Resolve env fallback: got %v, want lite", got)
@@ -56,16 +56,13 @@ func TestRegisterFlag(t *testing.T) {
 }
 
 func TestPredicates(t *testing.T) {
-	if Databaseless.RequiresDatabase() {
-		t.Error("databaseless must not require a database")
+	if !Lite.RequiresDatabase() || !Dev.RequiresDatabase() || !Production.RequiresDatabase() {
+		t.Error("all modes must require a database")
 	}
-	if !Lite.RequiresDatabase() || !Production.RequiresDatabase() {
-		t.Error("lite/production must require a database")
+	if !Production.NeedsExternalServices() || !Dev.NeedsExternalServices() {
+		t.Error("production/dev must need external services")
 	}
-	if !Production.NeedsExternalServices() {
-		t.Error("production must need external services")
-	}
-	if Lite.NeedsExternalServices() || Databaseless.NeedsExternalServices() {
-		t.Error("lite/databaseless must not need external services")
+	if Lite.NeedsExternalServices() {
+		t.Error("lite must not need external services")
 	}
 }

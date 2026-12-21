@@ -1,6 +1,6 @@
 // Package cache abstracts the key/value store used by services.
 //
-// Production backs it with Redis; lite and databaseless modes use the
+// Production and dev back it with Valkey; lite mode uses the
 // in-process memory implementation so no external process is required.
 package cache
 

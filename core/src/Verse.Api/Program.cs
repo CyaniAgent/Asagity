@@ -34,7 +34,7 @@ var port = Environment.GetEnvironmentVariable("VERSE_API_PORT")
 builder.WebHost.UseUrls($"http://*:{port}");
 
 // Data layer: provider follows the runtime mode (SQLite for lite, PostgreSQL
-// for production, none for databaseless).
+// for dev and production).
 var dataOptions = DataOptions.FromEnvironment();
 builder.Services.AddSingleton(dataOptions);
 builder.Services.AddVerseData(dataOptions);
@@ -63,13 +63,12 @@ app.UseMiddleware<JwtMiddleware>();
 app.UseMiddleware<ScopeGuardMiddleware>();
 
 // Database initialization: built-in groups + administrator/developer account.
-if (dataOptions.Mode != RuntimeMode.Databaseless)
 {
     using var scope = app.Services.CreateScope();
     var seeder = scope.ServiceProvider.GetRequiredService<VerseDataSeeder>();
     if (await seeder.EnsureSeededAsync(dataOptions))
     {
-        var username = dataOptions.Mode == RuntimeMode.Lite
+        var username = dataOptions.Mode is RuntimeMode.Lite or RuntimeMode.Dev
             ? VerseDataSeeder.LiteDeveloperUsername
             : VerseDataSeeder.ProductionAdministratorUsername;
         app.Logger.LogInformation(

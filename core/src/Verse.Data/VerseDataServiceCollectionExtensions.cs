@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Verse.Data.Entities;
@@ -9,9 +8,9 @@ namespace Verse.Data;
 /// <summary>Runtime modes mirrored from the Go engine (core/src/Verse.Engine/internal/platform/mode).</summary>
 public enum RuntimeMode
 {
-    Databaseless = 0,
     Lite = 1,
     Production = 2,
+    Dev = 3,
 }
 
 /// <summary>Connection settings resolved from the environment.</summary>
@@ -34,8 +33,8 @@ public sealed record DataOptions
         var modeValue = Environment.GetEnvironmentVariable("ASAGITY_MODE");
         var mode = modeValue?.Trim().ToLowerInvariant() switch
         {
-            "databaseless" => RuntimeMode.Databaseless,
             "lite" => RuntimeMode.Lite,
+            "dev" => RuntimeMode.Dev,
             _ => RuntimeMode.Production,
         };
 
@@ -62,24 +61,11 @@ public static class VerseDataServiceCollectionExtensions
 {
     /// <summary>
     /// Registers the data layer. The provider follows the runtime mode:
-    /// lite uses SQLite (file-backed, no external service), production uses
-    /// PostgreSQL, databaseless registers nothing because no module may touch
-    /// storage in that mode.
+    /// lite uses SQLite (file-backed, no external service); dev and production
+    /// use PostgreSQL (dev differs only in container tuning and seeding).
     /// </summary>
     public static IServiceCollection AddVerseData(this IServiceCollection services, DataOptions options)
     {
-        if (options.Mode == RuntimeMode.Databaseless)
-        {
-            // Databaseless still needs a resolvable DbContext (the modules ask
-            // for it), but it must not touch the disk. A shared-cache in-memory
-            // SQLite fits: no file, no external process. One connection is held
-            // open because the in-memory database lives as long as at least
-            // one connection to it exists.
-            services.AddSingleton(_ => KeepAliveInMemoryConnection());
-            services.AddDbContextPool<VerseDbContext>(
-                builder => builder.UseSqlite(InMemoryConnectionString), options.DbContextPoolSize);
-            return services;
-        }
 
         // Pooling reuses DbContext instances instead of allocating one per
         // request: fewer allocations, less GC churn and a lower steady-state
@@ -90,17 +76,6 @@ public static class VerseDataServiceCollectionExtensions
         // The seeding step is idempotent and shared by both providers.
         services.AddScoped<VerseDataSeeder>();
         return services;
-    }
-
-    /// <summary>Shared-cache in-memory SQLite connection string (no file on disk).</summary>
-    public const string InMemoryConnectionString =
-        "Data Source=file:asagity_dbless?mode=memory&cache=shared";
-
-    private static SqliteConnection KeepAliveInMemoryConnection()
-    {
-        var connection = new SqliteConnection(InMemoryConnectionString);
-        connection.Open();
-        return connection;
     }
 
     private static DbContextOptionsBuilder UseProvider(this DbContextOptionsBuilder builder, DataOptions options)
@@ -151,7 +126,7 @@ public sealed class VerseDataSeeder(VerseDbContext db)
 
         await EnsureGroupsAsync(ct);
 
-        var lite = options.Mode == RuntimeMode.Lite;
+        var lite = options.Mode is RuntimeMode.Lite or RuntimeMode.Dev;
         var username = lite ? LiteDeveloperUsername : ProductionAdministratorUsername;
         var email = lite ? LiteDeveloperEmail : ProductionAdministratorEmail;
         var password = lite ? LiteDeveloperPassword : ProductionAdministratorPassword;

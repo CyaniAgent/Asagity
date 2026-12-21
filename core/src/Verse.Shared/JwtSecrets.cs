@@ -37,7 +37,7 @@ public static class JwtSecrets
         // and Verse.Data.DataOptions.FromEnvironment. Otherwise a container that
         // does not set ASAGITY_MODE would silently skip the production check.
         var production = !string.Equals(mode, "lite", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(mode, "databaseless", StringComparison.OrdinalIgnoreCase);
+            && !string.Equals(mode, "dev", StringComparison.OrdinalIgnoreCase);
         if (production && IsWeak(secret))
         {
             throw new InvalidOperationException(

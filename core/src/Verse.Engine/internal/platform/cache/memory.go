@@ -17,7 +17,7 @@ func (e entry) expired(now time.Time) bool {
 }
 
 // MemoryCache is a process-internal Cache with TTL and lazy+periodic expiry.
-// It replaces Redis in lite/databaseless modes; contents are lost on restart.
+// It replaces Valkey in lite mode; contents are lost on restart.
 type MemoryCache struct {
 	mu       sync.RWMutex
 	items    map[string]entry

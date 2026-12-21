@@ -2,9 +2,10 @@
 //
 // Three modes are supported:
 //
-//	databaseless - UI design / debugger use, no database at all.
 //	lite         - developer debugging, SQLite + in-process memory cache.
-//	production   - regular deployment, PostgreSQL + Redis (default).
+//	dev          - developer debugging against real PostgreSQL + Valkey with
+//	               disposable, optimized container settings.
+//	production   - regular deployment, PostgreSQL + Valkey (default).
 //
 // The mode is resolved from the --mode flag first, then the ASAGITY_MODE
 // environment variable, and falls back to production when unset or invalid.
@@ -20,11 +21,12 @@ import (
 type Mode string
 
 const (
-	// Databaseless runs without any database; the mock API serves fixed data.
-	Databaseless Mode = "databaseless"
 	// Lite runs with SQLite and an in-process memory cache; zero external processes.
 	Lite Mode = "lite"
-	// Production runs with PostgreSQL and Redis.
+	// Dev runs PostgreSQL + Valkey with disposable optimized settings (see the
+	// *-dev-db compose files); stricter production checks do not apply.
+	Dev Mode = "dev"
+	// Production runs with PostgreSQL and Valkey.
 	Production Mode = "production"
 )
 
@@ -40,8 +42,8 @@ const Default = Production
 // Parse normalizes s into a Mode. It reports false for unknown values.
 func Parse(s string) (Mode, bool) {
 	switch Mode(strings.ToLower(strings.TrimSpace(s))) {
-	case Databaseless:
-		return Databaseless, true
+	case Dev:
+		return Dev, true
 	case Lite:
 		return Lite, true
 	case Production:
@@ -73,17 +75,18 @@ func Resolve(flagValue, raw string) Mode {
 
 // RegisterFlag registers the --mode flag on fs and returns its pointer.
 func RegisterFlag(fs *flag.FlagSet) *string {
-	return fs.String(FlagName, "", "runtime mode: databaseless|lite|production (overrides "+EnvKey+")")
+	return fs.String(FlagName, "", "runtime mode: lite|dev|production (overrides "+EnvKey+")")
 }
 
-// RequiresDatabase reports whether the mode needs any database at all.
+// RequiresDatabase reports whether the mode needs any database at all. All
+// supported modes do; the former databaseless mock mode was removed.
 func (m Mode) RequiresDatabase() bool {
-	return m != Databaseless
+	return true
 }
 
-// NeedsExternalServices reports whether the mode needs PostgreSQL/Redis processes.
+// NeedsExternalServices reports whether the mode needs PostgreSQL/Valkey processes.
 func (m Mode) NeedsExternalServices() bool {
-	return m == Production
+	return m == Production || m == Dev
 }
 
 // String returns the wire value of the mode.

@@ -65,24 +65,6 @@ func TestEngineReportLiteSkipsExternalDependencies(t *testing.T) {
 	}
 }
 
-func TestEngineReportDatabaselessSkipsExternalDependencies(t *testing.T) {
-	forbid := func() error { t.Fatal("external probes must NOT run in databaseless mode"); return nil }
-	report := EngineReport(mode.Databaseless, "dev", forbid, forbid, Core{})
-
-	if report.Status != StatusOK {
-		t.Fatalf("databaseless status = %q", report.Status)
-	}
-	if report.Checks["database"].Status != CheckSkipped || report.Checks["valkey"].Status != CheckSkipped {
-		t.Fatal("database/valkey must be skipped")
-	}
-	// EventBus/WS do not exist in mock mode — skipped, not a failure.
-	for _, name := range []string{"event_bus", "websocket"} {
-		if report.Checks[name].Status != CheckSkipped {
-			t.Fatalf("mock checks[%s] = %q, want skipped", name, report.Checks[name].Status)
-		}
-	}
-}
-
 func TestEngineReportMissingCoreDegradesEvenInLite(t *testing.T) {
 	core := Core{EventBusOK: false, WebSocketOK: true, SearchOK: false}
 	report := EngineReport(mode.Lite, "dev", okProbe, okProbe, core)
@@ -92,20 +74,5 @@ func TestEngineReportMissingCoreDegradesEvenInLite(t *testing.T) {
 	}
 	if report.Checks["search"].Status != CheckSkipped {
 		t.Error("optional search failure must be skipped, not counted")
-	}
-}
-
-func TestMockReportSkipsEverything(t *testing.T) {
-	report := MockReport()
-	if report.Component != "engine" || report.Mode != "databaseless" || report.Status != StatusOK {
-		t.Fatalf("unexpected mock report: %+v", report)
-	}
-	for name, check := range report.Checks {
-		if name == "process" {
-			continue
-		}
-		if check.Status != CheckSkipped {
-			t.Errorf("mock checks[%s] = %q, want skipped", name, check.Status)
-		}
 	}
 }

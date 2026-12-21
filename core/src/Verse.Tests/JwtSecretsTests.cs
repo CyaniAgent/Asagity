@@ -44,7 +44,7 @@ public sealed class JwtSecretsTests
             JwtSecrets.Resolve(Config(JwtSecrets.DefaultSecret), null));
 
     [Fact]
-    public void DatabaselessModeStillFallsBackToDefault() =>
+    public void PgDevModeStillFallsBackToDefault() =>
         Assert.Equal(JwtSecrets.DefaultSecret,
-            JwtSecrets.Resolve(Config(JwtSecrets.DefaultSecret), "databaseless"));
+            JwtSecrets.Resolve(Config(JwtSecrets.DefaultSecret), "dev"));
 }

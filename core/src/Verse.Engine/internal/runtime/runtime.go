@@ -1,6 +1,6 @@
 // Package runtime boots the Verse Engine in one of the three runtime modes.
 //
-//	databaseless - mock HTTP API, no database, for UI design/debugger use.
+//	dev          - PostgreSQL + Valkey with disposable optimized settings.
 //	lite         - SQLite + in-process memory cache, zero external processes.
 //	production   - PostgreSQL + Redis (default), with container self-healing.
 //
@@ -13,7 +13,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -25,7 +24,6 @@ import (
 	goruntime "runtime"
 
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/app"
-	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/mock"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/config"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/database"
 	"github.com/CyaniAgent/Asagity/core/src/Verse.Engine/internal/platform/mode"
@@ -51,15 +49,6 @@ func Run(argv []string) error {
 func Serve(cfg config.Config, md mode.Mode) error {
 	addr := ":" + cfg.ServerPort
 	switch md {
-	case mode.Databaseless:
-		log.Printf("[runtime] mode=databaseless: mock API without database on %s", addr)
-		// 直接 ListenAndServe 无法设置超时（gosec G114）；显式 Server + ReadHeaderTimeout。
-		dblessSrv := &http.Server{
-			Addr:              addr,
-			Handler:           mock.NewServer().Router(),
-			ReadHeaderTimeout: 10 * time.Second,
-		}
-		return dblessSrv.ListenAndServe()
 	case mode.Lite:
 		log.Printf("[runtime] mode=lite: SQLite (%s) + memory cache on %s", cfg.SQLitePath, addr)
 		clients, err := database.OpenLite(cfg)
@@ -68,9 +57,9 @@ func Serve(cfg config.Config, md mode.Mode) error {
 		}
 		defer closeClients(clients)
 		return serveApp(cfg, clients, addr, md)
-	default:
-		log.Printf("[runtime] mode=production: PostgreSQL + Redis on %s", addr)
-		return serveProduction(cfg, addr)
+	default: // dev and production share the PostgreSQL + Valkey stack
+		log.Printf("[runtime] mode=%s: PostgreSQL + Valkey on %s", md, addr)
+		return serveProduction(cfg, addr, md)
 	}
 }
 
@@ -113,8 +102,8 @@ func closeClients(clients *database.Clients) {
 	}
 }
 
-func serveProduction(cfg config.Config, addr string) error {
-	clients, err := database.Open(cfg)
+func serveProduction(cfg config.Config, addr string, md mode.Mode) error {
+	clients, err := database.OpenWithMode(cfg, md)
 	if err != nil {
 		log.Printf("[runtime] Database connection failed: %v", err)
 
@@ -129,7 +118,7 @@ func serveProduction(cfg config.Config, addr string) error {
 			}
 
 			log.Printf("[runtime] Database installed, retrying connection...")
-			clients, err = database.Open(cfg)
+			clients, err = database.OpenWithMode(cfg, md)
 			if err != nil {
 				return fmt.Errorf("failed to connect after installation: %w", err)
 			}
@@ -147,7 +136,7 @@ func serveProduction(cfg config.Config, addr string) error {
 				return fmt.Errorf("failed to reload config: %w", err)
 			}
 
-			clients, err = database.Open(cfg)
+			clients, err = database.OpenWithMode(cfg, md)
 			if err != nil {
 				return fmt.Errorf("failed to connect after verification: %w", err)
 			}
@@ -155,7 +144,7 @@ func serveProduction(cfg config.Config, addr string) error {
 	}
 	defer closeClients(clients)
 
-	return serveApp(cfg, clients, addr, mode.Production)
+	return serveApp(cfg, clients, addr, md)
 }
 
 func runInitDatabase(initMode string) bool {

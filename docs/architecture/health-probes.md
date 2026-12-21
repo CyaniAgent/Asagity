@@ -12,7 +12,7 @@
    Go 侧业务模块随 S6–S8 终止开发，**不作为 Service 探针对象**。
 2. **Go 侧 EventBus / WS / 搜索等连接态必备能力归系统核心（Engine）**，不划入 Service。
 3. **Engine 探针按模式分级**：`production` 执行完整检测（含 PostgreSQL 与 Valkey）；
-   `lite`（CLI `dev`）与 `databaseless` **跳过 DB / Valkey 检测**，因为开发态使用
+   `lite` **跳过 DB / Valkey 检测**，因为开发态使用
    SQLite + 进程内缓存，没有可探的外部依赖。
 4. **维护态标记为「开发中」**：后端目前**不暴露** `maintenance` 字段，前端不得臆造；
    卡片该维度按诚实原则显示「—」，直至后端实现后改用 503 + `maintenance:true`。
@@ -26,7 +26,7 @@
 | Go 侧业务模块 | 随 S6–S8 终止开发，属迁移遗留，**不纳入 Service 探针**；其连接态能力（EventBus/WS）已归入 Engine |
 | Service 落点 | .NET 进程内的**独立路由** `/healthz/service`（API 与 Modules 同进程，靠路由语义区分） |
 | 维护态 | **开发中（未实施）**；当前不注入任何字段，UI 显示「—」；实现契约预留为 503 + `maintenance:true` |
-| Engine 按模式 | `production` 全检 DB+Valkey；`lite` / `databaseless` 跳过二者，标为 `skipped`，不据其判故障 |
+| Engine 按模式 | `production` 与 `dev` 全检 DB+Valkey；`lite` 跳过二者，标为 `skipped`，不据其判故障 |
 | 存活性 vs 就绪性 | `/healthz` = liveness（进程活）；`/healthz/service` = readiness（模块 + 环境 + 生产依赖） |
 | 旧字段 | `isEngineOnline` / `isApiOnline` / `backendStatus` 保留一个版本作派生兼容，避免双源 |
 
@@ -38,7 +38,7 @@
 | 服务与 App 环境 | **.NET 服务侧**（`Verse.Modules` + .NET app 服务） | `/healthz-service`（新增） | .NET `/healthz/service`（新增） | .NET 模块装配、app 服务/后台任务、DbContext provider 可用、关键 env 校验；production 的 DB 连通性归 Engine，**此处不重复查 PG / Valkey** |
 | API | `Verse.Api` :2050 | `/healthz-api`（已有） | .NET `/healthz`（`InstanceService.Health`，需补 component 字段） | HTTP 路由/中间件装配；**不查 DB**，避免与服务层重复 |
 
-> 模式常量事实源：Go `internal/platform/mode`（`production` / `lite` / `databaseless`，
+> 模式常量事实源：Go `internal/platform/mode`（`production` / `dev` / `lite`，
 > CLI 别名 `dev`→`lite`），.NET `Verse.Data.RuntimeMode` 同值。
 > `mode.NeedsExternalServices()` 仅在 `production` 为真——直接复用为「是否检查 DB/Valkey」判据。
 
@@ -48,7 +48,6 @@
 |---|---|---|---|---|
 | `production` | ✅ 必查 | ✅ 必查 | 外部 PG + Valkey | 任一失败 → `degraded` + 503 |
 | `lite`（`dev`） | ⏭ `skipped` | ⏭ `skipped` | SQLite 文件 + 内存缓存 | 仅看进程/core 检查 |
-| `databaseless` | ⏭ `skipped` | ⏭ `skipped` | 纯 mock | 仅看 mock 进程存活 |
 
 `skipped` 必须带 `reason`（如 `"lite mode: SQLite + in-memory cache, no external dependency"`），
 **不能当作 ok 计分**，也不能当作离线。

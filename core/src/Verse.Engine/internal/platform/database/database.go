@@ -27,7 +27,7 @@ import (
 type Clients struct {
 	DB *gorm.DB
 	// Valkey is the native Valkey client behind the KV cache and the
-	// cross-process event bridge. Nil in lite/databaseless modes.
+	// cross-process event bridge. Nil in lite mode.
 	Valkey valkey.Client
 	// Cache is the KV store services use. Production wraps Valkey;
 	// lite mode uses the in-process memory cache.
@@ -37,7 +37,13 @@ type Clients struct {
 }
 
 func Open(cfg config.Config) (*Clients, error) {
-	if err := ensureServices(cfg); err != nil {
+	return OpenWithMode(cfg, mode.Production)
+}
+
+// OpenWithMode opens the PostgreSQL + Valkey stack for md (production or dev).
+// Dev seeds the fixed lite developer account so local logins work like lite.
+func OpenWithMode(cfg config.Config, md mode.Mode) (*Clients, error) {
+	if err := ensureServices(cfg, md); err != nil {
 		return nil, err
 	}
 
@@ -75,23 +81,45 @@ func Open(cfg config.Config) (*Clients, error) {
 		return nil, err
 	}
 
-	created, err := SeedAdministrator(db, ProductionAdministrator)
+	spec := ProductionAdministrator
+	if md == mode.Dev {
+		spec = LiteDeveloper
+	}
+	created, err := SeedAdministrator(db, spec)
 	if err != nil {
 		return nil, err
 	}
 	if created {
 		log.Printf("[db] seeded administrator account: %s (email: %s, group: %s) — see startup banner for one-time credential",
-			ProductionAdministrator.Username, ProductionAdministrator.Email, AdministratorGroupName)
+			spec.Username, spec.Email, AdministratorGroupName)
 	}
 
-	return &Clients{DB: db, Valkey: vk, Cache: cache.NewValkeyCache(adapter), Mode: mode.Production}, nil
+	return &Clients{DB: db, Valkey: vk, Cache: cache.NewValkeyCache(adapter), Mode: md}, nil
 }
 
-func ensureServices(cfg config.Config) error {
-	pgErr := probePostgres(cfg)
-	redisErr := probeRedis(cfg)
-	if pgErr == nil && redisErr == nil {
-		return nil
+func ensureServices(cfg config.Config, md mode.Mode) error {
+	// Cold containers (dev tmpfs especially) accept TCP connections on the
+	// temporary init server before the real server is ready, and the final
+	// server needs a few more seconds after that. Give the probes a grace
+	// window instead of declaring a warming-up service unusable (which used
+	// to funnel cold dev starts into the interactive auto-install script).
+	pgHost0, pgPort0 := normalizeHostPort(cfg.DBHost, cfg.DBPort)
+	redisHost0, redisPort0 := splitRedisAddr(cfg.RedisAddr)
+	deadline := time.Now().Add(20 * time.Second)
+	var pgErr, redisErr error
+	for {
+		pgErr = probePostgres(cfg)
+		redisErr = probeRedis(cfg)
+		if pgErr == nil && redisErr == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			break
+		}
+		if !isTCPPortBusy(pgHost0, pgPort0) && !isTCPPortBusy(redisHost0, redisPort0) {
+			break // nothing is starting: provision right away below
+		}
+		time.Sleep(time.Second)
 	}
 
 	pgHost, pgPort := normalizeHostPort(cfg.DBHost, cfg.DBPort)
@@ -100,13 +128,25 @@ func ensureServices(cfg config.Config) error {
 	pgPortBusy := pgErr != nil && isTCPPortBusy(pgHost, pgPort)
 	redisPortBusy := redisErr != nil && isTCPPortBusy(redisHost, redisPort)
 	if pgPortBusy || redisPortBusy {
+		// A stopped container of ours may be the reason one side is down while
+		// the other port stays busy: start it and give probes a second window
+		// before declaring the existing service unusable.
+		if startExistingDBContainers() {
+			retryDeadline := time.Now().Add(20 * time.Second)
+			for time.Now().Before(retryDeadline) {
+				if probePostgres(cfg) == nil && probeRedis(cfg) == nil {
+					return nil
+				}
+				time.Sleep(time.Second)
+			}
+		}
 		scriptHint := "scripts/container/initDatabase.sh"
 		if isWindows() {
 			scriptHint = "scripts/container/initDatabase.ps1"
 		}
 
 		return fmt.Errorf(
-			"detected an existing service on the configured database ports, but Asagity could not use it: postgres=%v redis=%v; configure alternate project ports with %s and then restart",
+			"detected an existing service on the configured database ports, but Asagity could not use it: postgres=%v redis=%v; align its credentials with `versetool db install panel|manual`, configure alternate project ports with %s, and then restart",
 			pgErr,
 			redisErr,
 			scriptHint,
@@ -132,12 +172,12 @@ func ensureServices(cfg config.Config) error {
 		)
 	}
 
-	if err := runComposeUp(projectRoot, composeCommand); err != nil {
+	if err := runComposeUp(projectRoot, composeCommand, md); err != nil {
 		return err
 	}
 
-	deadline := time.Now().Add(90 * time.Second)
-	for time.Now().Before(deadline) {
+	provisionDeadline := time.Now().Add(90 * time.Second)
+	for time.Now().Before(provisionDeadline) {
 		if probePostgres(cfg) == nil && probeRedis(cfg) == nil {
 			return nil
 		}
@@ -321,7 +361,35 @@ func composeProjectName() string {
 	return "asagity"
 }
 
-func runComposeUp(projectRoot string, baseCommand []string) error {
+// startExistingDBContainers starts stopped Asagity database containers found
+// via docker/podman ps (fixed names from the compose files / native installs).
+// It reports whether anything was started. Foreign containers are never
+// touched here; the caller only re-probes afterwards.
+func startExistingDBContainers() bool {
+	prefix := composeProjectName()
+	started := false
+	for _, svc := range []string{"postgres", "valkey"} {
+		name := prefix + "_" + svc
+		for _, rt := range []string{"docker", "podman"} {
+			if exec.Command(rt, "container", "exists", name).Run() != nil {
+				continue
+			}
+			running := false
+			if out, err := exec.Command(rt, "inspect", "-f", "{{.State.Running}}", name).Output(); err == nil {
+				running = strings.TrimSpace(string(out)) == "true"
+			}
+			if !running {
+				if exec.Command(rt, "start", name).Run() == nil {
+					started = true
+				}
+			}
+			break // found on this runtime; do not look further
+		}
+	}
+	return started
+}
+
+func runComposeUp(projectRoot string, baseCommand []string, md mode.Mode) error {
 	if len(baseCommand) == 0 {
 		return errors.New("compose command is empty")
 	}
@@ -331,7 +399,15 @@ func runComposeUp(projectRoot string, baseCommand []string) error {
 		return fmt.Errorf("unsupported compose command: %q", baseCommand[0])
 	}
 	args := append([]string{}, baseCommand[1:]...)
-	args = append(args, "-p", composeProjectName(), "up", "-d")
+	args = append(args, "-p", composeProjectName())
+	if md == mode.Dev {
+		// Dev self-healing must use the disposable tmpfs variant, not the
+		// persistent production file.
+		args = append(args, "-f", "docker-compose-dev-db.yaml")
+	}
+	// --wait blocks until the healthchecks pass, so the probe loop below does
+	// not race a still-initializing server.
+	args = append(args, "up", "-d", "--wait", "--wait-timeout", "180")
 	args = append(args, composeServiceNames()...)
 
 	// The compose files live under <repo>/container/docker, not the project

@@ -50,16 +50,11 @@ type Core struct {
 	SearchOK    bool
 }
 
-// EngineReport evaluates the engine probe for md. Production checks PostgreSQL
-// and Valkey; lite/databaseless skip both with an explicit reason.
+// EngineReport evaluates the engine probe for md. Production and dev check
+// PostgreSQL and Valkey; lite skips both with an explicit reason.
 func EngineReport(md mode.Mode, version string, dbProbe, valkeyProbe func() error, core Core) Report {
 	eventBus := boolCheck(core.EventBusOK, "event bus not initialized")
 	websocket := boolCheck(core.WebSocketOK, "websocket server not initialized")
-	if md == mode.Databaseless {
-		// The mock API has no event bus/WS by design — not a failure.
-		eventBus = Check{Status: CheckSkipped, Reason: "databaseless mode: mock API"}
-		websocket = Check{Status: CheckSkipped, Reason: "databaseless mode: mock API"}
-	}
 	checks := map[string]Check{
 		"process":   {Status: CheckOK},
 		"event_bus": eventBus,
@@ -76,9 +71,6 @@ func EngineReport(md mode.Mode, version string, dbProbe, valkeyProbe func() erro
 		checks["valkey"] = probeCheck(valkeyProbe)
 	} else {
 		reason := "no external dependency: SQLite + in-memory cache"
-		if md == mode.Databaseless {
-			reason = "databaseless mode: mock API, no external dependency"
-		}
 		checks["database"] = Check{Status: CheckSkipped, Reason: reason}
 		checks["valkey"] = Check{Status: CheckSkipped, Reason: reason}
 	}
@@ -95,24 +87,6 @@ func EngineReport(md mode.Mode, version string, dbProbe, valkeyProbe func() erro
 		Component: "engine", Mode: md.String(), Status: status,
 		Maintenance: nil, Version: version,
 		CheckedAt: time.Now().UTC().Format(time.RFC3339), Checks: checks,
-	}
-}
-
-// MockReport is the databaseless-mode envelope: mock process is alive, all
-// infrastructure checks are explicitly skipped.
-func MockReport() Report {
-	return Report{
-		Component: "engine", Mode: mode.Databaseless.String(), Status: StatusOK,
-		Maintenance: nil, Version: "dev",
-		CheckedAt: time.Now().UTC().Format(time.RFC3339),
-		Checks: map[string]Check{
-			"process":   {Status: CheckOK},
-			"event_bus": {Status: CheckSkipped, Reason: "mock API"},
-			"websocket": {Status: CheckSkipped, Reason: "mock API"},
-			"search":    {Status: CheckSkipped, Reason: "mock API"},
-			"database":  {Status: CheckSkipped, Reason: "databaseless mode: mock API"},
-			"valkey":    {Status: CheckSkipped, Reason: "databaseless mode: mock API"},
-		},
 	}
 }
 

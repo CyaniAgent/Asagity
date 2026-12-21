@@ -32,7 +32,7 @@
 | JWT 签发 | Go auth service | .NET Auth 模块 | ❌ 错位 |
 | 权限 scope 判定 | Go `platform/authz` | .NET `Verse.Shared`（Go 仅保留内部服务自用） | ❌ 错位 |
 | 种子/开发账号 | Go `platform/database/seed.go` | .NET 数据层（迁移期双跑、幂等） | ❌ 错位 |
-| databaseless mock（注册全套 API 路由） | Go `internal/mock` | .NET（API 层）或由 .NET 转发 | ❌ 错位 |
+| databaseless mock（注册全套 API 路由） | ~~Go `internal/mock`~~（2026-12 已随模式删除） | — | 已移除 |
 | 事件总线 EventBus / WS 推送 | Go `platform/event` + `platform/ws` | Go ✅ 保留 | ✅ 正确 |
 | 搜索 Bleve → 后迁 VSQL | Go `platform/search` | Go ✅ 保留 | ✅ 正确 |
 | 联邦 ActivityPub / NeoLinkage | Go `pkg/activitypub` | Go ✅ 保留 | ✅ 正确 |
@@ -62,7 +62,7 @@ Go    Verse.Cli      运维工具：versetool
 | S4 | User 模块真化（me / pubid 变更 / 历史，含月度配额与格式规则） | ✅ 已完成：36 个 .NET 单测覆盖 |
 | S5 | Auth 模块真化（签发 JWT + 邮件验证码 + refresh） | 🔶 用户名注册/登录 + JWT + refresh 轮换已完成（含 Go bcrypt 兼容）；邮件验证码流程仍 501，待 S5b |
 | S6 | Drive / Follow / Note / Asset / Shell 依次真化 | Note 最大（含搜索） |
-| S7 | databaseless mock 迁到 .NET；Go 引擎收缩为 `/internal/*` 内部服务 | 收尾：Go 只剩 core |
+| S7 | databaseless 模式于 2026-12 直接删除（mock 已无独立价值）；Go 引擎收缩为 `/internal/*` 内部服务 | 收尾：Go 只剩 core |
 | S8 | Go 侧业务模块与 GORM repository 删除 | 终态清理 |
 
 ## 6. 风险与守则

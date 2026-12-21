@@ -94,7 +94,7 @@ public sealed class ServiceHealthService(
 
     private HealthCheck CheckProvider()
     {
-        var expected = dataOptions.Mode == RuntimeMode.Production
+        var expected = dataOptions.Mode is RuntimeMode.Production or RuntimeMode.Dev
             ? "Npgsql.EntityFrameworkCore.PostgreSQL"
             : "Microsoft.EntityFrameworkCore.Sqlite";
         var actual = db.Database.ProviderName;
@@ -107,7 +107,7 @@ public sealed class ServiceHealthService(
     {
         if (dataOptions.Mode != RuntimeMode.Production)
         {
-            return new HealthCheck(HealthCheck.Ok, "dev defaults are allowed in lite/databaseless mode");
+            return new HealthCheck(HealthCheck.Ok, "dev defaults are allowed in lite/dev mode");
         }
 
         var missing = options.RequiredProductionConfig

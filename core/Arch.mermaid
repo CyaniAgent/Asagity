@@ -13,7 +13,7 @@ flowchart TD
 
     %% ============ Management tooling ============
     subgraph Management["Verse.Cli — versetool (Go)"]
-        VerseTool["verse CLI\n--mode=databaseless | lite | production\nstart · stop · restart · status · logs\nhealth · doctor · db · app · interactive menu"]
+        VerseTool["verse CLI\n--mode=dev | lite | production\nstart · stop · restart · status · logs\nhealth · doctor · db · app · interactive menu"]
         Runner["internal/runner\ndual-process supervision:\ngo build verse-engine · dotnet build Verse.Api\ninjects SERVER_PORT + VERSE_API_PORT"]
         Doctor["internal/doctor\nenvironment + DB self-healing"]
         ModuleMgr["internal/modulemgr\n.aap app registry (list / enable / disable)"]
@@ -42,7 +42,7 @@ flowchart TD
             AssetStub["Asset — 501 stub (S6)"]
         end
 
-        Data["Verse.Data (EF Core)\nprovider follows runtime mode:\nSQLite in-memory (databaseless) · SQLite file (lite) · Npgsql (production)\ncolumn-aligned with GORM, same DB as Go side"]
+        Data["Verse.Data (EF Core)\nprovider follows runtime mode:\nSQLite file (lite) · Npgsql (dev tmpfs · production)\ncolumn-aligned with GORM, same DB as Go side"]
         Tests["Verse.Tests (xUnit)\nScope · DataLayer · Seeder · User · GuestCodeBook · CurrentUser"]
 
         Api --> Shared
@@ -56,7 +56,6 @@ flowchart TD
     subgraph GoSide["Go Side — Verse.Engine core services (SERVER_PORT :2048)"]
         EngineMain["cmd/verse-engine → internal/runtime\nsingle daemon entry\n(cmd/api = compat shim, cmd/worker = stub)"]
         AppPkg["internal/app\nrouter assembly + middleware chain\n/ws/timeline · /ws/notifications · /ws/global\nconnections: activitypub + neolinkage (placeholders)"]
-        Mock["internal/mock\ndatabaseless mock routes"]
 
         subgraph GoModules["internal/module — 8 live Go modules (source of truth until S5–S8 port)"]
             direction LR

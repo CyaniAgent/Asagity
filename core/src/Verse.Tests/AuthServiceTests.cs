@@ -30,7 +30,7 @@ public sealed class AuthServiceTests : IDisposable
 
     public AuthServiceTests()
     {
-        // Shared-cache in-memory SQLite, as in databaseless mode: unique per
+        // Shared-cache in-memory SQLite (test-only, no file on disk): unique per
         // test and no temp files to clean up.
         var connectionString = $"Data Source=file:asagity-auth-{Guid.NewGuid():N}?mode=memory&cache=shared";
         _keepAlive = new SqliteConnection(connectionString);
