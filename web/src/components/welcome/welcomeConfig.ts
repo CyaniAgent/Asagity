@@ -112,6 +112,13 @@ export const DEFAULT_MENU_GROUPS: WelcomeMenuGroupConfig[] = [
         action: { kind: "none" },
         children: [
           {
+            id: "admin-panel",
+            icon: "dashboard",
+            labelKey: "adminPanel.title",
+            action: { kind: "window", viewType: "admin_panel" },
+            small: true,
+          },
+          {
             id: "termity",
             icon: "terminal",
             labelKey: "welcome.termity",

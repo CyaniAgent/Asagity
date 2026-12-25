@@ -39,7 +39,7 @@ const statusColors = {
   silenced: "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400",
 };
 
-export default function PanelUsersPage() {
+export default function PanelUsersPage({ onOpenUser }: { onOpenUser?: (id: string) => void } = {}) {
   const router = useRouter();
   const { t } = useI18n();
   const [search, setSearch] = useState("");
@@ -118,7 +118,7 @@ export default function PanelUsersPage() {
         {filteredUsers.map((user) => (
           <div
             key={user.id}
-            onClick={() => router.push(`/panel/users/${user.id}`)}
+            onClick={() => (onOpenUser ? onOpenUser(user.id) : router.push(`/panel/users/${user.id}`))}
             className="grid grid-cols-[1fr_auto_auto_auto_auto_auto] gap-4 px-6 py-4 border-b border-gray-100/50 dark:border-gray-800/50 last:border-b-0 hover:bg-gray-50/50 dark:hover:bg-gray-700/30 transition-colors cursor-pointer items-center"
           >
             <div className="flex items-center gap-3 min-w-0">

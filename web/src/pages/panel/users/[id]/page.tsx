@@ -40,11 +40,13 @@ const statusColors = {
   silenced: "bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400",
 };
 
-export default function PanelUserDetailPage() {
-  const { id } = useParams("/panel/users/:id") as { id: string };
+export default function PanelUserDetailPage({ userId, onBack }: { userId?: string; onBack?: () => void } = {}) {
+  const params = useParams("/panel/users/:id") as { id?: string };
+  const id = userId ?? params.id ?? "";
   const router = useRouter();
   const { t } = useI18n();
   const user = mockUsers[id];
+  const goBack = () => (onBack ? onBack() : router.back());
 
   if (!user) {
     return (
@@ -52,7 +54,7 @@ export default function PanelUserDetailPage() {
         <Icon name="error" className="text-red-400 mb-4" fontSize={48} />
         <h2 className="text-xl font-bold text-gray-900 dark:text-white">{t("panel.userNotFound")}</h2>
         <p className="text-sm text-gray-500 mt-2">{t("panel.idNotFound", { id })}</p>
-        <button onClick={() => router.back()} className="mt-4 px-4 py-2 rounded-full bg-brand text-onbrand text-sm font-bold">
+        <button onClick={goBack} className="mt-4 px-4 py-2 rounded-full bg-brand text-onbrand text-sm font-bold">
           {t("common.back")}
         </button>
       </div>
@@ -62,7 +64,7 @@ export default function PanelUserDetailPage() {
   return (
     <div className="flex flex-col gap-6 animate-[fadeIn_0.4s_ease-out]">
       {/* Back */}
-      <button onClick={() => router.back()} className="flex items-center gap-2 text-sm font-bold text-gray-500 hover:text-fgaccent transition-colors">
+      <button onClick={goBack} className="flex items-center gap-2 text-sm font-bold text-gray-500 hover:text-fgaccent transition-colors">
         <Icon name="arrow_left" fontSize={16} />
         {t("panel.backToUserList")}
       </button>

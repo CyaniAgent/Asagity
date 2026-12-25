@@ -24,8 +24,15 @@ export const SHORTCUTS: AppEntry[] = [
   { id: "shortcut-messages", icon: "chat", labelKey: "taskbar.messages", launch: { kind: "route", to: "/chat" }, group: "shortcut" },
 ];
 
-/** 开发者工具：独立模拟页，不接后端。 */
+/** 开发者工具：独立模拟页与管理面板（开发期暂时公开，不做管理员鉴权）。 */
 const DEVELOPER_APPS: AppEntry[] = [
+  {
+    id: "app-admin-panel",
+    icon: "dashboard",
+    labelKey: "adminPanel.title",
+    launch: { kind: "window", viewType: "admin_panel" },
+    group: "app",
+  },
   {
     id: "app-design-playground",
     icon: "palette",

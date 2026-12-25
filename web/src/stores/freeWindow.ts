@@ -24,7 +24,7 @@ let nextId = 1;
 const uid = () => String(nextId++);
 
 /** Singleton types — only one instance allowed at a time. */
-const SINGLETONS: ViewType[] = ["termity", "auth", "login_window", "register_window", "lyrics_window", "playlist_window", "portal_debugger", "system_info"];
+const SINGLETONS: ViewType[] = ["termity", "auth", "login_window", "register_window", "lyrics_window", "playlist_window", "portal_debugger", "system_info", "admin_panel"];
 
 /**
  * 登录 ⇄ 注册 的就地切换时序。三段：

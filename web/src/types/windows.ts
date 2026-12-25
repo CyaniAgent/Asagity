@@ -17,6 +17,7 @@ export type ViewType =
   | "welcome_federation"
   | "welcome_dashboard"
   | "system_info"
+  | "admin_panel"
   | "design_playground"
   | "portal_debugger";
 

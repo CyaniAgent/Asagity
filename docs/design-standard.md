@@ -830,6 +830,27 @@ Playwright E2E **8/8 断言 ALL PASS**：两窗初始层级正确、点非活跃
   （16px / popover 底 / shadow），四处 Popover 调用点（状态卡、用户菜单、Tab 更多菜单、程序列表）
   均删除内层自建卡与 `p-2`，统一由 `Popover padding` 提供；浏览器实测 0 嵌套卡。
 
+## 12. 管理面板双栏（2026-12-21 已实施）
+
+> 详细调研与验收见 `docs/design/admin-panel.md`。
+
+- **形态**：管理面板是 singleton 自由窗口（1150×740，min 720×500），**禁止转为标签页**；
+  原「控制台」`/developer` 页已废除。开发期暂时公开，不做管理员鉴权。
+- **布局**：Android 16 Settings 式双栏——左栏按**类型均匀分组**的导航（搜索 + 6 组），右栏为
+  「面包屑 + 当前项内容」。分组顺序：概览 / 用户与权限 / 内容治理 / 联邦与网络 / 平台设置 / 信息与维运。
+- **导航语义**：单一 `<nav>` 树，链接留在 Tab 顺序；**不用** `role="menubar"` / `focusgroup` /
+  方向键管理。当前项用 `aria-current="page"`；禁用项用原生 `disabled` + `aria-disabled` +
+  `cursor-not-allowed` + 降低透明度，并保留「开发中」文本作第二通道（不靠颜色单独表意）。
+- **搜索**：过滤后空组移除，只渲染有结果的分组；过滤依据为 i18n 后的标签，不写死中文。
+- **选中态**：accent 的轻量表达 `bg-brand/10` + `text-fgaccent`，图标底为 L3 `bg-fg/5`；
+  不引入新底色、边框、阴影或装饰徽章（§1 / §4 / §11）。
+- **页面复用**：`lazy()` 直接复用 `web/src/pages/panel/` 子页；通过可选 props
+  （`onOpenUser` / `userId` + `onBack`）实现窗口内下钻，原路由行为保持不变。
+- **禁 Tab 三道防线**：`disableTransfer: true`（隐藏按钮）→ `onSwitchMode` 首行 return（事件）→
+  `pageStrip.openTab` 重定向到 `openFromContext`（store 兜底）；`SINGLETONS` 保证重复入口只聚焦。
+- **当前进度（2026-12-21）**：外壳、入口、禁 Tab 守卫完成；浏览器验收 singleton / 双栏 / 搜索 /
+  用户详情联动 / 明暗 / 0 控制台错误全部通过。既有 panel 子页样式与 mock 数据不在本轮范围。
+
 ---
 
 *Asagity Design Standard v2 · Neutral Baseline — 2026-11-09（§7 图标选型：Fluent → Lucide；
@@ -838,4 +859,5 @@ Playwright E2E **8/8 断言 ALL PASS**：两窗初始层级正确、点非活跃
 2026-11-22 §9.7 圆角回退 + F009 组件化；§9.8 信息卡重构 + 页脚；§9.9 页脚字号 + 服务端版本分组；
 §9.10 项目组织者 4 条透明响应式 Grid；§9.11 手机系统设置式英雄区；
 §9.12 英雄区去顶部/BUILD，版本文案直接融入照片；§9.13 文字投影 + 去图标 + 图片禁右键；
-§9.14 自由窗口活跃机制 + 真全屏；§10 主页外壳（页面条带 + 任务管理器）方案）*
+§9.14 自由窗口活跃机制 + 真全屏；§10 主页外壳（页面条带 + 任务管理器）方案；
+2026-12-21 §11 Surface 层级契约；§12 管理面板双栏）*

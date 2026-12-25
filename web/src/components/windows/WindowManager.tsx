@@ -47,6 +47,9 @@ const SystemInfoContent = lazy(() =>
 const DesignPlayground = lazy(() =>
   import("@/pages/design-playground/page").then((m) => ({ default: m.default }))
 );
+const AdminPanelContent = lazy(() =>
+  import("@/components/admin/AdminPanel").then((m) => ({ default: m.AdminPanelContent }))
+);
 
 function WindowManagerFallback() {
   return (
@@ -96,6 +99,8 @@ export function getViewConfig(viewType: string | null) {
       return { title: "系统信息", icon: "server", width: 760, height: 660, minWidth: 560, minHeight: 420 };
     case "design_playground":
       return { title: "Design Playground", icon: "palette", width: 960, height: 720, minWidth: 560, minHeight: 420 };
+    case "admin_panel":
+      return { title: "管理面板", icon: "dashboard", width: 1150, height: 740, minWidth: 720, minHeight: 500, disableTransfer: true };
     case "portal_debugger":
       return { title: "Portal Debugger", icon: "terminal", width: 1184, height: 756, minWidth: 720, minHeight: 480 };
     default:
@@ -166,6 +171,12 @@ export function renderContent(viewType: string | null, refreshKey: number, brows
           <DesignPlayground />
         </Suspense>
       );
+    case "admin_panel":
+      return (
+        <Suspense fallback={<WindowManagerFallback />}>
+          <AdminPanelContent />
+        </Suspense>
+      );
     default:
       return <div className="p-4 text-fgdim">未知视图类型</div>;
   }
@@ -220,6 +231,8 @@ export function WindowManager() {
             onFocus={() => focus(win.id)}
             onMinimize={(v) => setMinimized(win.id, v)}
             onSwitchMode={() => {
+              // 管理面板禁止转为标签页（按钮已隐藏，这里是防御层）
+              if (win.viewType === "admin_panel") return;
               usePageStripStore.getState().openTab({
                 appId: win.viewType,
                 icon: config.icon ?? "tab_move",

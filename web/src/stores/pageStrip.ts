@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { useFreeWindowStore } from "@/stores/freeWindow";
 
 export type WidthPreset = "1/3" | "1/2" | "2/3" | "fixed";
 
@@ -89,6 +90,10 @@ export const usePageStripStore = create<PageStripState>()(
       flashTabId: null,
 
       openTab: (input) => {
+        // 管理面板：只能以自由窗口呈现，禁止转为标签页（防御层，UI 层另有 disableTransfer）
+        if (input.view.kind === "window" && input.view.refId === "admin_panel") {
+          return useFreeWindowStore.getState().openFromContext("admin_panel");
+        }
         const state = get();
         // 同一目标复用已有 tab：只激活，不重复开页
         for (const column of state.columns) {

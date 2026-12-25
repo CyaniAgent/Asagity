@@ -34,7 +34,6 @@ function useMoreMenuGroups() {
     {
       label: t("moreMenu.system"),
       items: [
-        { label: t("moreMenu.developer"), icon: "terminal", to: "/developer" },
         { label: t("moreMenu.about"), icon: "help_outline", to: "/about" },
       ],
     },

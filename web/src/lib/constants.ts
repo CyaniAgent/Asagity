@@ -39,7 +39,6 @@ export const ROUTES = {
   ANNOUNCEMENT: "/announcement",
   ORGS: "/orgs",
   MORE: "/more",
-  DEVELOPER: "/developer",
 } as const;
 
 export const PUBLIC_PAGES = ["/", "/login", "/register", "/about", "/design-playground"];
