@@ -1,0 +1,3 @@
+[submodule "related-srcs/aiscript"]
+	path = related-srcs/aiscript
+	url = https://github.com/aiscript-dev/aiscript
