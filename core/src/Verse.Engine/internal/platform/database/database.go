@@ -351,12 +351,43 @@ func composeServiceNames() []string {
 	return []string{"postgres", "valkey"}
 }
 
+// containerRuntimes is the fixed allowlist of container CLIs the self-healing
+// path may launch. It must never be populated from environment or network input.
+var containerRuntimes = []string{"docker", "podman"}
+
+// isValidComposePrefix reports whether s is a safe compose project prefix:
+// 1-63 chars, starting with a letter or digit, followed only by letters,
+// digits, '_' or '-'. Anything else (spaces, shell metacharacters, a leading
+// '-') is rejected so the value is inert as an argv element and as a name.
+func isValidComposePrefix(s string) bool {
+	if len(s) == 0 || len(s) > 63 {
+		return false
+	}
+	for i, r := range s {
+		alnum := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
+		if i == 0 {
+			if !alnum {
+				return false
+			}
+			continue
+		}
+		if !alnum && r != '_' && r != '-' {
+			return false
+		}
+	}
+	return true
+}
+
 // composeProjectName mirrors the ASAGITY_COMPOSE_PREFIX used by compose files
 // for container and volume names, so self-healing starts resources under the
-// same project rather than the compose file's directory name.
+// same project rather than the compose file's directory name. An invalid
+// prefix is ignored (with a warning) and the default project is used.
 func composeProjectName() string {
 	if raw := strings.TrimSpace(os.Getenv("ASAGITY_COMPOSE_PREFIX")); raw != "" {
-		return raw
+		if isValidComposePrefix(raw) {
+			return raw
+		}
+		log.Printf("[database] WARNING: ignoring invalid ASAGITY_COMPOSE_PREFIX (want 1-63 chars: [A-Za-z0-9][A-Za-z0-9_-]*)")
 	}
 	return "asagity"
 }
@@ -370,15 +401,18 @@ func startExistingDBContainers() bool {
 	started := false
 	for _, svc := range []string{"postgres", "valkey"} {
 		name := prefix + "_" + svc
-		for _, rt := range []string{"docker", "podman"} {
+		for _, rt := range containerRuntimes {
+			// #nosec G204 -- rt comes only from the fixed containerRuntimes allowlist; name is a validated prefix + fixed service name. No shell is involved.
 			if exec.Command(rt, "container", "exists", name).Run() != nil {
 				continue
 			}
 			running := false
+			// #nosec G204 -- rt comes only from the fixed containerRuntimes allowlist; name is a validated prefix + fixed service name. No shell is involved.
 			if out, err := exec.Command(rt, "inspect", "-f", "{{.State.Running}}", name).Output(); err == nil {
 				running = strings.TrimSpace(string(out)) == "true"
 			}
 			if !running {
+				// #nosec G204 -- rt comes only from the fixed containerRuntimes allowlist; name is a validated prefix + fixed service name. No shell is involved.
 				if exec.Command(rt, "start", name).Run() == nil {
 					started = true
 				}

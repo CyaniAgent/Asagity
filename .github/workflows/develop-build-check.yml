@@ -128,8 +128,10 @@ jobs:
       # 复用上一步构建产物，不重复编译
       - run: dotnet test Verse.slnx --no-build --nologo
 
-  security:
-    name: Security scan (gosec + govulncheck)
+  # gosec/govulncheck 拆为独立 job：任一工具失败互不阻塞、信号一眼可定位
+  # （此前单 job 共用导致 gosec 红被误认成 govulncheck 红）。
+  security-gosec:
+    name: Security scan (gosec)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -138,20 +140,37 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          # setup-go@v7 优先读 go.mod 的 toolchain 行（go1.27.5）直接安装，
-          # 无 toolchain 行才回退 go 行（评审 2026.11.4 §6-2：不手工钉版本，
-          # 漏洞修复靠抬高 toolchain 行；GOTOOLCHAIN=auto 兜底）
           go-version-file: core/src/Verse.Engine/go.mod
           cache-dependency-path: core/src/Verse.Engine/go.sum
       - run: go install github.com/securego/gosec/v2/cmd/gosec@latest
-      - run: gosec -exclude-dir=pkg ./...
-      # 前面的 gosec 失败也继续跑 govulncheck，一次拿全两个信号
-      # （否则 gosec 红了要修完重跑才知道 govulncheck 状态）
-      # 用 !cancelled() 而非 always()：取消时不拖住收尾
+      - name: gosec (Verse.Engine)
+        run: gosec -exclude-dir=pkg ./...
+      # Verse.Cli 暂不进 gosec 门禁：本地运维 CLI 有 50 项待分级发现
+      # （G204 子进程 22、G304 文件路径 12、权限位等），先分级再纳入。
+      # 见 docs/roadmap/go-security-scan-roadmap.md G2 后续。
+
+  security-govulncheck:
+    name: Security scan (govulncheck)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [Verse.Engine, Verse.Cli]
+    defaults:
+      run:
+        working-directory: core/src/${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          # setup-go@v7 优先读 go.mod 的 toolchain 行（go1.27.5）直接安装，
+          # 无 toolchain 行才回退 go 行（评审 2026.11.4 §6-2：不手工钉版本，
+          # 漏洞修复靠抬高 toolchain 行；GOTOOLCHAIN=auto 兜底）
+          go-version-file: core/src/${{ matrix.module }}/go.mod
+          cache-dependency-path: core/src/${{ matrix.module }}/go.sum
       - run: go install golang.org/x/vuln/cmd/govulncheck@latest
-        if: ${{ !cancelled() }}
-      - run: govulncheck ./...
-        if: ${{ !cancelled() }}
+      - name: govulncheck (${{ matrix.module }})
+        run: govulncheck ./...
 
   cli-test:
     name: Verse.Cli tests + NL catalog/E2E
