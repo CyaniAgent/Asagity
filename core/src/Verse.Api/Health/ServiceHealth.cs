@@ -34,7 +34,6 @@ public sealed record ServiceHealthOptions(
             ["drive"] = ["/api/drive"],
             ["follow"] = ["/api/follow", "/api/users/"],
             ["instance"] = ["/api/meta", "/api/system", "/api/admin"],
-            ["music"] = ["/api/music"],
             ["note"] = ["/api/notes", "/api/timeline", "/api/search"],
             ["shell"] = ["/api/shell"],
             ["user"] = ["/api/users"],
